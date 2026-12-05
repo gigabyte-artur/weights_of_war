@@ -340,6 +340,24 @@ public class BuildingCoreTest extends HeadlessGdxTest
     }
 
     @Test
+    public void adaptSigmaComparesGenerationWithPreviousNotWithAllTimePeak()
+    {
+        Evolution evo = new Evolution();
+        evo.AdaptSigma(10000);              // пиковый забег, который больше не повторится
+        double afterPeak = evo.GetSigma();
+
+        // Дальше каждое поколение лучше предыдущего, но далеко от исторического пика:
+        // сравнение с пиком навсегда отправляет поиск в разведку (замер: 82% поколений на 0.60).
+        for (int fit = 50; fit < 120; fit += 10)
+        {
+            evo.AdaptSigma(fit);
+        }
+
+        assertTrue(evo.GetSigma() < afterPeak,
+                "рост от поколения к поколению должен шлифовать шаг, даже если пик истории недостижим");
+    }
+
+    @Test
     public void evolutionSigmaStaysWithinBounds()
     {
         Evolution evo = new Evolution();

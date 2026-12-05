@@ -35,7 +35,7 @@ public class Evolution
 
     private Random random = new Random();
     private double sigma = SIGMA_START;
-    private int bestFitSeen = Integer.MIN_VALUE;
+    private int previousFit = Integer.MIN_VALUE;
     private int stagnantGenerations = 0;
 
     // Возвращает текущий разброс мутации (для отладки и тестов).
@@ -44,13 +44,17 @@ public class Evolution
         return sigma;
     }
 
-    // Пересчитывает разброс мутации по лучшему фиту поколения: рост — шлифуем,
-    // застой — расширяем поиск, чтобы не застрять в локальном оптимуме.
+    // Пересчитывает разброс мутации по лучшему фиту поколения, сравнивая его с прошлым
+    // поколением: рост — шлифуем, застой — расширяем поиск, чтобы не застрять в локальном
+    // оптимуме.
+    //
+    // Сравнение с историческим максимумом (как было раньше) сигнала не даёт: после пика
+    // каждое поколение выглядит застоем, и шаг намертво прилипает к SIGMA_MAX —
+    // на стенде 82% поколений начиная с 20-го сидели на 0.60.
     public void AdaptSigma(int bestFit)
     {
-        if (bestFit > bestFitSeen)
+        if (bestFit > previousFit)
         {
-            bestFitSeen = bestFit;
             stagnantGenerations = 0;
             sigma *= SIGMA_DECAY;
         }
@@ -63,6 +67,7 @@ public class Evolution
                 stagnantGenerations = 0;
             }
         }
+        previousFit = bestFit;
         if (sigma < SIGMA_MIN) sigma = SIGMA_MIN;
         if (sigma > SIGMA_MAX) sigma = SIGMA_MAX;
     }
