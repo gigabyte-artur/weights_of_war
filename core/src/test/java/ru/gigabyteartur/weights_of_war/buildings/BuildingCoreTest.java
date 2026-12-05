@@ -460,4 +460,80 @@ public class BuildingCoreTest extends HeadlessGdxTest
         ArrayList<NeuroNet> kids = evo.GenerateOffspring(new ArrayList<TestUnit>(), coreNets, fits, 7, null);
         assertEquals(7, kids.size());
     }
+
+    // --- Откуда берётся сигнал прогресса для шага мутации ---
+
+    @Test
+    public void mutationStepFollowsGenerationFitNotFrozenPoolRecord() throws Exception
+    {
+        BuildingCore core = new BuildingCore(0, 0);
+        core.setFraction(fraction);
+        GameWorld world = new GameWorld();
+        world.AddUnit(core);
+
+        core.ProduceUnits(world);   // поколение 1
+
+        // Замороженный исторический рекорд пула чемпионов: нынешнее поколение его не выбивает.
+        Field fitsField = BuildingCore.class.getDeclaredField("NetSwordmenFits");
+        fitsField.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        ArrayList<Integer> poolFits = (ArrayList<Integer>) fitsField.get(core);
+        poolFits.clear();
+        poolFits.add(1000);
+
+        SetAliveFit(world, 50);
+        core.ProduceUnits(world);   // поколение 2
+        double afterGen2 = CoreSigma(core);
+
+        SetAliveFit(world, 60);     // поколение стало лучше, рекорд пула прежний
+        core.ProduceUnits(world);   // поколение 3
+        double afterGen3 = CoreSigma(core);
+
+        assertTrue(afterGen3 < afterGen2,
+                "шаг мутации должен шлифоваться при росте фита поколения, а не стоять из-за рекорда пула");
+    }
+
+    @Test
+    public void mutationStepKeepsExploringWhileGenerationStagnates() throws Exception
+    {
+        BuildingCore core = new BuildingCore(0, 0);
+        core.setFraction(fraction);
+        GameWorld world = new GameWorld();
+        world.AddUnit(core);
+
+        core.ProduceUnits(world);
+        SetAliveFit(world, 700);
+        core.ProduceUnits(world);
+        double afterProgress = CoreSigma(core);
+
+        // Поколения ходят одинаково: фит не растёт — шаг должен расти (разведка).
+        for (int i = 0; i < Evolution.STAGNATION_LIMIT + 1; i++)
+        {
+            SetAliveFit(world, 700);
+            core.ProduceUnits(world);
+        }
+
+        assertTrue(CoreSigma(core) > afterProgress,
+                "при застое поколения шаг мутации должен расти");
+    }
+
+    // Устанавливает фит всем живым юнитам в мире.
+    private static void SetAliveFit(GameWorld world, int fit)
+    {
+        for (PlacedObject object : world.GetUnits())
+        {
+            if (object instanceof BattleUnitCommon && !object.IsDead())
+            {
+                ((BattleUnitCommon) object).setFit(fit);
+            }
+        }
+    }
+
+    // Текущий разброс мутации ядра.
+    private static double CoreSigma(BuildingCore core) throws Exception
+    {
+        Field field = BuildingCore.class.getDeclaredField("evolutionAlgo");
+        field.setAccessible(true);
+        return ((Evolution) field.get(core)).GetSigma();
+    }
 }

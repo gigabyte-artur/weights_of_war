@@ -158,7 +158,7 @@ public class GameWorld {
         new CoreSpec("Red", new Team("A"), Color.RED, 0f, 0f),
         new CoreSpec("Blue", new Team("A"), Color.BLUE, 1f, 0f),
         new CoreSpec("Yellow", new Team("A"), Color.YELLOW, 0f, 1f),
-        new CoreSpec("Magenta", new Team("A"), Color.MAGENTA, 1f, 1f),
+        new CoreSpec("Magenta", new Team("B"), Color.MAGENTA, 1f, 1f),
         new CoreSpec("Cyan", new Team("B"), Color.CYAN, 0.5f, 0f),
         new CoreSpec("White", new Team("B"), Color.WHITE, 0.5f, 1f),
         new CoreSpec("Green", new Team("Green"), Color.FOREST, 0.5f, 0.5f)
@@ -1265,6 +1265,26 @@ public class GameWorld {
             top.add(aliveUnits.get(i));
         }
         return top;
+    }
+
+    // Возвращает фит лучшего живого юнита фракции (0, если таких нет).
+    // Это сигнал прогресса текущего поколения: рекорд пула чемпионов для него
+    // не годится, тот только растёт и потому всегда выглядит как застой.
+    public int GetBestFractionFit(Fraction fraction)
+    {
+        int best = 0;
+        for (PlacedObject object : units)
+        {
+            if (object instanceof BattleUnitCommon && !object.IsDead())
+            {
+                BattleUnitCommon unit = (BattleUnitCommon) object;
+                if (((BattleObject) object).getFraction() == fraction && !unit.IsScripted())
+                {
+                    best = Math.max(best, unit.getFit());
+                }
+            }
+        }
+        return best;
     }
 
     // Возвращает живого юнита заданного класса с наибольшим значением фита среди всех фракций.

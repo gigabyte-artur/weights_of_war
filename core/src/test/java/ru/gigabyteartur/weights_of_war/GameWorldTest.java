@@ -3,6 +3,7 @@ package ru.gigabyteartur.weights_of_war;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.brains.ScriptedBrain;
 import ru.gigabyteartur.weights_of_war.commands.CommandHealNearestWounded;
 import ru.gigabyteartur.weights_of_war.testutil.TestBuilding;
 import ru.gigabyteartur.weights_of_war.testutil.TestUnit;
@@ -427,5 +428,46 @@ public class GameWorldTest extends HeadlessGdxTest
             }
         }
         assertEquals(4, coreCount);
+    }
+
+    @Test
+    public void bestFractionFitIgnoresDeadForeignAndScriptedUnits()
+    {
+        TestUnit top = new TestUnit(0, 0);
+        top.setFraction(redFraction);
+        top.setFit(300);
+        TestUnit mid = new TestUnit(1, 0);
+        mid.setFraction(redFraction);
+        mid.setFit(120);
+        TestUnit dead = new TestUnit(2, 0);
+        dead.setFraction(redFraction);
+        dead.setFit(500);
+        dead.setHealth(0);
+        TestUnit foreign = new TestUnit(3, 0);
+        foreign.setFraction(blueFraction);
+        foreign.setFit(400);
+        TestUnit scripted = new TestUnit(4, 0);
+        scripted.setFraction(redFraction);
+        scripted.setFit(450);
+        scripted.setBrain(new ScriptedBrain());
+
+        world.AddUnit(mid);
+        world.AddUnit(dead);
+        world.AddUnit(foreign);
+        world.AddUnit(scripted);
+        world.AddUnit(top);
+
+        assertEquals(300, world.GetBestFractionFit(redFraction));
+    }
+
+    @Test
+    public void bestFractionFitIsZeroWithoutLivingUnits()
+    {
+        TestUnit mine = new TestUnit(0, 0);
+        mine.setFraction(redFraction);
+        mine.setFit(90);
+        world.AddUnit(mine);
+
+        assertEquals(0, world.GetBestFractionFit(blueFraction));
     }
 }

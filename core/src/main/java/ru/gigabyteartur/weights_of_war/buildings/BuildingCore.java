@@ -166,7 +166,7 @@ public class BuildingCore extends BattleBuildingCommon
         }
         else
         {
-            evolutionAlgo.AdaptSigma(GetBestCoreFit());
+            evolutionAlgo.AdaptSigma(world.GetBestFractionFit(getFraction()));
             swordmenOffspring = null;
             archersOffspring = null;
             shieldmenOffspring = null;
@@ -502,18 +502,6 @@ public class BuildingCore extends BattleBuildingCommon
             nets.add(net);
             fits.add(0);
         }
-    }
-
-    // Лучший фит среди чемпионов всех типов — сигнал прогресса для адаптивного шага мутации.
-    private int GetBestCoreFit()
-    {
-        int best = 0;
-        for (int fit : NetSwordmenFits) best = Math.max(best, fit);
-        for (int fit : NetArchersFits) best = Math.max(best, fit);
-        for (int fit : NetShieldmenFits) best = Math.max(best, fit);
-        for (int fit : NetPriestsFits) best = Math.max(best, fit);
-        for (int fit : NetScoutsFits) best = Math.max(best, fit);
-        return best;
     }
 
     // Возвращает количество потомков-поколений произведённого типа (для тестов эволюции).
