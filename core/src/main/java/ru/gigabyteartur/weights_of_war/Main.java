@@ -6,6 +6,7 @@ import com.badlogic.gdx.Input;
 import com.badlogic.gdx.InputAdapter;
 import com.badlogic.gdx.InputMultiplexer;
 import ru.gigabyteartur.weights_of_war.commands.CommandMove;
+import ru.gigabyteartur.weights_of_war.commands.CommandHealTargeted;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Texture;
@@ -280,8 +281,36 @@ public class Main extends ApplicationAdapter {
         if (selectedUnit instanceof BattleUnitCommon && !selectedUnit.IsDead())
         {
             BattleUnitCommon unit = (BattleUnitCommon) selectedUnit;
-            unit.ClearCommands();
-            unit.AddCommand(new CommandMove((int) x, (int) y));
+            
+            // Проверяем, кликнули ли мы на союзного юнита.
+            BattleObject targetUnit = null;
+            for (PlacedObject object : world.GetUnits())
+            {
+                if (object instanceof BattleObject && !object.IsDead())
+                {
+                    BattleObject battleObject = (BattleObject) object;
+                    // Проверяем, находится ли точка клика внутри границ юнита.
+                    if (x >= battleObject.getX() && x <= battleObject.getX() + battleObject.getWidth() &&
+                        y >= battleObject.getY() && y <= battleObject.getY() + battleObject.getHeight())
+                    {
+                        targetUnit = battleObject;
+                        break;
+                    }
+                }
+            }
+            
+            // Если кликнули на союзного юнита и выделенный юнит - жрец, даём команду лечения.
+            if (targetUnit != null && !unit.IsEnemy(targetUnit) && unit instanceof UnitPriest)
+            {
+                unit.ClearCommands();
+                unit.AddCommand(new CommandHealTargeted((BattleUnitCommon) targetUnit));
+            }
+            else
+            {
+                // Иначе даём команду перемещения.
+                unit.ClearCommands();
+                unit.AddCommand(new CommandMove((int) x, (int) y));
+            }
         }
     }
 

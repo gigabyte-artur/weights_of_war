@@ -218,10 +218,10 @@ public class TeamsTest extends HeadlessGdxTest
         assertFalse(world.IsOnlyOneTeamLeft(), "живы две команды — партия не окончена");
     }
 
-    // --- InitTeams: 9 ядер / 3 команды ---
+    // --- InitTeams: 7 ядер / 3 команды ---
 
     @Test
-    public void initTeamsCreatesNineCoresThreeTeamsGreenScripted()
+    public void initTeamsCreatesSevenCoresThreeTeamsGreenScripted()
     {
         GameWorld world = new GameWorld();
         world.InitTeams();
@@ -247,7 +247,7 @@ public class TeamsTest extends HeadlessGdxTest
                 }
             }
         }
-        assertEquals(9, cores, "должно быть 9 ядер");
+        assertEquals(7, cores, "должно быть 7 ядер");
         assertEquals(3, teams.size(), "должно быть 3 команды");
         assertEquals(1, greenCores, "ровно одно ядро Green");
         assertTrue(greenScripted, "Green играет по вписанной стратегии");
@@ -310,7 +310,7 @@ public class TeamsTest extends HeadlessGdxTest
     // --- headless-прогон на 9 ядрах / 3 командах ---
 
     @Test
-    public void headlessProbeNineCoresAlliesDoNotAttack()
+    public void headlessProbeSevenCoresAlliesDoNotAttack()
     {
         Gdx.graphics = fixedGraphics(1f / 60f, 1280, 720);
 
@@ -341,7 +341,7 @@ public class TeamsTest extends HeadlessGdxTest
                 + " maxGen=" + maxGen + " frames=" + frames + " gameOver=" + world.IsGameOver()
                 + " sameTeamAttack=" + sameTeamAttack);
 
-        assertEquals(9, cores, "должно быть 9 ядер");
+        assertEquals(7, cores, "должно быть 7 ядер");
         assertEquals(3, teams, "должно быть 3 команды");
         assertTrue(greenScripted, "Green-ядро играет по правилам");
         assertFalse(sameTeamAttack, "союзники одной команды не должны атаковать друг друга");
