@@ -1,5 +1,6 @@
 package ru.gigabyteartur.weights_of_war;
 
+import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Texture;
 
 import java.util.HashMap;
@@ -12,10 +13,22 @@ public class TextureCache
     // Возвращает текстуру по пути, загружая её при первом обращении.
     public static Texture GetTexture(String path)
     {
+        return GetTexture(path, false);
+    }
+
+    // То же, но с генерацией mipmaps — нужно для текстур, рисуемых мельче их пиксельного
+    // размера, иначе минификация даёт мерцание при движении камеры.
+    public static Texture GetTexture(String path, boolean genMipMaps)
+    {
         Texture texture = textures.get(path);
         if (texture == null)
         {
-            texture = new Texture(path);
+            texture = new Texture(Gdx.files.internal(path), genMipMaps);
+            if (genMipMaps)
+            {
+                texture.setFilter(Texture.TextureFilter.MipMapLinearLinear,
+                        Texture.TextureFilter.Linear);
+            }
             textures.put(path, texture);
         }
         return texture;

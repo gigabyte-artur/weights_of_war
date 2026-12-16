@@ -31,9 +31,14 @@ import ru.gigabyteartur.weights_of_war.units.UnitSwordman;
 
 /** {@link com.badlogic.gdx.ApplicationListener} implementation shared by all platforms. */
 public class Main extends ApplicationAdapter {
+    // Травяной тайл рисуется мельче своей текстуры (512 px -> 120 мировых единиц), чтобы
+    // травинки были заметно мельче юнита (25 единиц).
+    private static final int GRASS_TILE = 120;
+
     private SpriteBatch batch;
     private GameWorld world;
     private CommandPanel commandPanel;
+    private Texture grassTexture;
     private BattleObject selectedUnit;
 
     private OrthographicCamera camera;
@@ -57,6 +62,7 @@ public class Main extends ApplicationAdapter {
         world = new GameWorld();
         world.InitTeams();
         commandPanel = new CommandPanel();
+        grassTexture = TextureCache.GetTexture("grass.png", true);
 
         // Камера мира: OrthographicCamera + вьюпорт, занимающий только свободную от
         // командной панели область экрана (справа от неё).
@@ -358,17 +364,16 @@ public class Main extends ApplicationAdapter {
 
     // Заполняет фон плитками текстуры травы по видимой области мира.
     private void drawGrassBackground(SpriteBatch batch) {
-        Texture grass = TextureCache.GetTexture("grass.jpg");
         Rectangle visible = new Rectangle();
         cameraController.getVisibleWorldRect(visible);
 
-        int startX = (int) Math.floor(visible.x / grass.getWidth()) * grass.getWidth();
-        int startY = (int) Math.floor(visible.y / grass.getHeight()) * grass.getHeight();
+        int startX = (int) Math.floor(visible.x / GRASS_TILE) * GRASS_TILE;
+        int startY = (int) Math.floor(visible.y / GRASS_TILE) * GRASS_TILE;
 
         batch.setColor(Color.WHITE);
-        for (int x = startX; x < visible.x + visible.width; x += grass.getWidth()) {
-            for (int y = startY; y < visible.y + visible.height; y += grass.getHeight()) {
-                batch.draw(grass, x, y);
+        for (int x = startX; x < visible.x + visible.width; x += GRASS_TILE) {
+            for (int y = startY; y < visible.y + visible.height; y += GRASS_TILE) {
+                batch.draw(grassTexture, x, y, GRASS_TILE, GRASS_TILE);
             }
         }
     }
