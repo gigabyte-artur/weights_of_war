@@ -32,6 +32,7 @@ public abstract class BattleUnitCommon extends BattleObject
     public final static float ATTACKED_DECAY_PER_SECOND = 30f;  // Скорость затухания сигнала «под атакой», ед./сек.
     public final static float CRITICAL_HEALTH_FRACTION = 0.2f;  // Порог критического здоровья (менее 20% от максимума).
     public final static int KILL_FIT_BONUS = 100;              // Разовый бонус фитнесса за уничтожение вражеского юнита.
+    public final static float STUCK_FIT_PER_SECOND = 2f;       // Штраф фитнесса за каждую секунду застревания.
     public final static float DECISION_INTERVAL_SEC = 0.25f;   // Минимальный интервал между решениями юнита, игровых секунд.
     public final static int SENSOR_COUNT = 29;                 // Число входов сети: размер базового набора сенсоров.
 
@@ -56,7 +57,8 @@ public abstract class BattleUnitCommon extends BattleObject
         BLOCKED_ENEMY_DAMAGE,   // заблокированный урон от врага.
         HEALED_ALLIES,          // вылеченные союзники (жрец).
         KILLED_ENEMY_UNIT,      // уничтожение вражеского юнита.
-        SCOUTING                // разведка (разведчик).
+        SCOUTING,               // разведка (разведчик).
+        STUCK_PENALTY           // штраф за застревание (свой у каждого типа юнитов).
     };
 
     private int target_x;                       // координаты цели.
@@ -73,6 +75,7 @@ public abstract class BattleUnitCommon extends BattleObject
     private int lastFit = 0;                    // Фит на прошлой проверке (для расчёта прогресса за волну).
     private float stagnationDebt = 0f;          // Долг застоя в волнах: волна без прогресса +1, заработанный фит его гасит.
     private float stuck = 0f;                   // Накопленное время застревания, сек.
+    private float stuckPenaltyRemainder = 0f;   // Незачтённый штраф за застревание, ед. фитнесса (переживает сброс stuck).
     private float attacked = 0f;                // Сигнал «под атакой» (0..100, затухает со временем).
     private float decisionCooldown = 0f;        // Сколько игровых секунд ещё нельзя принимать новое решение.
     // Механизм приказов: срок жизни решения, его прерывания и переиздание команды.
@@ -414,7 +417,7 @@ public abstract class BattleUnitCommon extends BattleObject
         {
             if (!TryMove(world, getX() + dx, getY() + dy))
             {
-                stuck += Gdx.graphics.getDeltaTime() * world.getGameSpeed();
+                AccumulateStuck(Gdx.graphics.getDeltaTime() * world.getGameSpeed());
             }
             return;
         }
@@ -467,7 +470,7 @@ public abstract class BattleUnitCommon extends BattleObject
         if (finalLength == 0)
         {
             // seek и boids взаимоуничтожились — считаем это застреванием.
-            stuck += Gdx.graphics.getDeltaTime() * world.getGameSpeed();
+            AccumulateStuck(Gdx.graphics.getDeltaTime() * world.getGameSpeed());
             return;
         }
         finalX /= finalLength;
@@ -492,8 +495,26 @@ public abstract class BattleUnitCommon extends BattleObject
         // Пытаемся переместиться с обходом препятствий (скольжением по осям).
         if (!TryMove(world, getX() + stepX, getY() + stepY))
         {
-            stuck += Gdx.graphics.getDeltaTime() * world.getGameSpeed();
+            AccumulateStuck(Gdx.graphics.getDeltaTime() * world.getGameSpeed());
         }
+    }
+
+    // Фиксирует застревание длиной deltaSeconds игровых секунд.
+    // Счётчик эпизода (stuck) сбрасывается при первом же удачном шаге, поэтому сумму
+    // штрафа держит отдельный накопитель: иначе юнит, переминающийся на месте
+    // «шаг-упёрся-шаг», не терял бы ничего. Сколько именно стоит штраф и можно ли
+    // уйти в минус — решает фитнесс-функция самого юнита (IncreaseFit).
+    public void AccumulateStuck(float deltaSeconds)
+    {
+        stuck += deltaSeconds;
+        stuckPenaltyRemainder += deltaSeconds * STUCK_FIT_PER_SECOND;
+        int penalty = (int) stuckPenaltyRemainder;
+        if (penalty <= 0)
+        {
+            return;
+        }
+        stuckPenaltyRemainder -= penalty;
+        IncreaseFit(penalty, FitType.STUCK_PENALTY);
     }
 
     // Определяет, атакует ли юнит сейчас: выполняет команду атаки или уже в пределах радиуса атаки цели.
@@ -804,6 +825,8 @@ public abstract class BattleUnitCommon extends BattleObject
         fit = 0;
         lastFit = 0;
         stagnationDebt = 0f;
+        stuck = 0f;
+        stuckPenaltyRemainder = 0f;
         targetObject = null;
         attacked = 0f;
         decisionCooldown = 0f;
@@ -854,7 +877,7 @@ public abstract class BattleUnitCommon extends BattleObject
 
     // Формирует нейронную сеть юнита: входной слой 29 нейронов,
     // 2 скрытых полносвязных слоя по 20 нейронов, слой памяти 8 нейронов
-    // и выходной слой 10 нейронов.
+    // и выходной слой по числу команд сети (CommandThink.COMMAND_COUNT).
     public static NeuroNet CreateNeuroNetUnit()
     {
         NeuroNet neuroNet = new NeuroNet();
@@ -871,7 +894,7 @@ public abstract class BattleUnitCommon extends BattleObject
         }
 
         // Выходной слой.
-        neuroNet.GenerateAddLayer(10, false, true);
+        neuroNet.GenerateAddLayer(CommandThink.COMMAND_COUNT, false, true);
 
         // Слой памяти встаёт ПЕРЕД выходом: прямое питание от скрытых слоёв
         // плюс рекуррентная связь от выхода (решение прошлого вызова).

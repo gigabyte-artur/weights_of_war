@@ -6,6 +6,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import ru.gigabyteartur.weights_of_war.GameWorld;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.commands.CommandHealNearestWounded;
+import ru.gigabyteartur.weights_of_war.commands.CommandThink;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorCommon;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorOwnMana;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorWoundedAllyDown;
@@ -168,7 +169,8 @@ public class UnitPriest extends BattleUnitCommon
     // Сколько своих сенсоров жрец добавляет к базовому набору.
     public final static int OWN_SENSOR_COUNT = 5;
 
-    // Формирует нейросеть жреца: вход = базовые сенсоры + свои, 2 скрытых слоя по 20, выход 11.
+    // Формирует нейросеть жреца: вход = базовые сенсоры + свои, 2 скрытых слоя по 20,
+    // выход — общий реестр команд сети (CommandThink.COMMAND_COUNT).
     // Размер входа считается от набора сенсоров, а не литералом: при добавлении базового
     // сенсора литерал молча обрезал бы последние сенсоры жреца.
     public static NeuroNet CreateNeuroNetPriest()
@@ -187,7 +189,7 @@ public class UnitPriest extends BattleUnitCommon
         }
 
         // Выходной слой.
-        neuroNet.GenerateAddLayer(11, false, true);
+        neuroNet.GenerateAddLayer(CommandThink.COMMAND_COUNT, false, true);
         neuroNet.AddMemoryLayer(BattleUnitCommon.MEMORY_COUNT);
         neuroNet.Compile();
         neuroNet.RandomWeights();
@@ -337,6 +339,11 @@ public class UnitPriest extends BattleUnitCommon
         if (fit_type == FitType.HEALED_ALLIES)
         {
             this.setFit(this.getFit() + value);
+        }
+        else if (fit_type == FitType.STUCK_PENALTY)
+        {
+            // Штраф за застревание: каждая секунда по STUCK_FIT_PER_SECOND, в минус не уходим.
+            this.setFit(Math.max(0, this.getFit() - value));
         }
         else
         {

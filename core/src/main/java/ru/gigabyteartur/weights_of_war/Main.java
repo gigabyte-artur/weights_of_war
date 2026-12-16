@@ -7,6 +7,7 @@ import com.badlogic.gdx.InputAdapter;
 import com.badlogic.gdx.InputMultiplexer;
 import ru.gigabyteartur.weights_of_war.commands.CommandMove;
 import ru.gigabyteartur.weights_of_war.commands.CommandHealTargeted;
+import ru.gigabyteartur.weights_of_war.commands.CommandStepRandom;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Texture;
@@ -140,6 +141,10 @@ public class Main extends ApplicationAdapter {
             public boolean keyDown(int keycode) {
                 if (keycode == Input.Keys.ESCAPE) {
                     Gdx.app.exit();
+                    return true;
+                }
+                if (keycode == Input.Keys.R) {
+                    commandSelectedUnitRandomStep();
                     return true;
                 }
                 return false;
@@ -311,6 +316,18 @@ public class Main extends ApplicationAdapter {
                 unit.ClearCommands();
                 unit.AddCommand(new CommandMove((int) x, (int) y));
             }
+        }
+    }
+
+    // Даёт выделенному юниту шаг в случайном направлении (клавиша R) — то же действие,
+    // которое сеть выбирает выходом 11. Очередь очищается, как и при приказе правым кликом.
+    private void commandSelectedUnitRandomStep()
+    {
+        if (selectedUnit instanceof BattleUnitCommon && !selectedUnit.IsDead())
+        {
+            BattleUnitCommon unit = (BattleUnitCommon) selectedUnit;
+            unit.ClearCommands();
+            unit.AddCommand(new CommandStepRandom());
         }
     }
 

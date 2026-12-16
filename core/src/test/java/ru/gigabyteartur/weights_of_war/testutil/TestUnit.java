@@ -41,6 +41,14 @@ public class TestUnit extends BattleUnitCommon
     @Override
     public void IncreaseFit(int value, FitType fit_type)
     {
-        setFit(getFit() + value);
+        if (fit_type == FitType.STUCK_PENALTY)
+        {
+            // Штраф за застревание, как у боевых юнитов: без ухода в минус.
+            setFit(Math.max(0, getFit() - value));
+        }
+        else
+        {
+            setFit(getFit() + value);
+        }
     }
 }

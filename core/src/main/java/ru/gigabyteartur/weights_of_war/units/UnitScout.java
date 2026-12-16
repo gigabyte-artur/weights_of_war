@@ -173,6 +173,9 @@ public class UnitScout extends BattleUnitCommon
             this.setFit(this.getFit() + value);
         else if (fit_type == FitType.DAMAGE_TO_BUILDINGS)
             this.setFit(this.getFit() + value * 5);
+        else if (fit_type == FitType.STUCK_PENALTY)
+            // Штраф за застревание: мобильность и есть работа разведчика, секунда стоит STUCK_FIT_PER_SECOND.
+            this.setFit(Math.max(0, this.getFit() - value));
         else
         {
             // за остальные виды приспособленности разведчик фитнесса не получает.

@@ -40,7 +40,9 @@ public class BattleUnitCommonTest
         assertFalse(layers.get(3).GetIsInput());
         assertFalse(layers.get(3).GetIsOutput());
 
-        assertEquals(10, layers.get(4).GetSize());
+        // Выход сети обязан покрывать реестр команд CommandThink: лишней команды
+        // без нейрона, и neuron без команды быть не должно.
+        assertEquals(CommandThink.COMMAND_COUNT, layers.get(4).GetSize());
         assertFalse(layers.get(4).GetIsInput());
         assertTrue(layers.get(4).GetIsOutput());
     }
@@ -164,7 +166,7 @@ public class BattleUnitCommonTest
         assertEquals(BattleUnitCommon.MEMORY_COUNT, layers.get(3).GetSize());
         assertFalse(layers.get(3).GetIsOutput());
 
-        assertEquals(11, layers.get(4).GetSize());
+        assertEquals(CommandThink.COMMAND_COUNT, layers.get(4).GetSize());
         assertFalse(layers.get(4).GetIsInput());
         assertTrue(layers.get(4).GetIsOutput());
     }

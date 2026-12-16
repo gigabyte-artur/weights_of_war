@@ -1,5 +1,6 @@
 package ru.gigabyteartur.weights_of_war.neuro_net;
 
+import ru.gigabyteartur.weights_of_war.commands.CommandThink;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 
 import org.junit.jupiter.api.Test;
@@ -366,7 +367,7 @@ public class NeuroNetTest
         // Размер входа — контракт с базовым набором сенсоров (SensorCount), а не литерал:
         // добавление сенсора меняет структуру сети, и это должно быть видно здесь.
         assertEquals(BattleUnitCommon.SENSOR_COUNT, net.GetLayers().get(0).GetSize());
-        assertEquals(10, net.GetLayers().get(4).GetSize());
+        assertEquals(CommandThink.COMMAND_COUNT, net.GetLayers().get(4).GetSize());
 
         for (Layer l : net.GetLayers())
         {

@@ -136,6 +136,9 @@ public class UnitShieldman extends BattleUnitCommon
             this.setFit((int) (this.getFit() + Math.ceil(1.5 * value)));
         else if (fit_type == FitType.KILLED_ENEMY_UNIT)
             this.setFit(this.getFit() + value);
+        else if (fit_type == FitType.STUCK_PENALTY)
+            // Штраф за застревание: каждая секунда по STUCK_FIT_PER_SECOND, в минус не уходим.
+            this.setFit(Math.max(0, this.getFit() - value));
         else
         {
             // Неизвестный тип приспособленности.

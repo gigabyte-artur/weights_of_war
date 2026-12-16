@@ -9,6 +9,7 @@ import ru.gigabyteartur.weights_of_war.HeadlessGdxTest;
 import ru.gigabyteartur.weights_of_war.commands.CommandAttackTarget;
 import ru.gigabyteartur.weights_of_war.commands.CommandHealNearestWounded;
 import ru.gigabyteartur.weights_of_war.commands.CommandMoveToOwnCore;
+import ru.gigabyteartur.weights_of_war.commands.CommandStepRandom;
 import ru.gigabyteartur.weights_of_war.commands.CommandUnit;
 import ru.gigabyteartur.weights_of_war.testutil.TestUnit;
 import ru.gigabyteartur.weights_of_war.units.UnitPriest;
@@ -264,7 +265,7 @@ public class ScriptedBrainTest extends HeadlessGdxTest
         TestUnit corner = new TestUnit(0, 0);
         corner.setFraction(red);
 
-        int[] direction = CommandWander.PickDirection(corner, world, new Random(3));
+        int[] direction = CommandStepRandom.PickDirection(corner, world, new Random(3));
 
         assertFalse(direction[1] < 0, "у нижней границы шаг вниз недопустим");
     }

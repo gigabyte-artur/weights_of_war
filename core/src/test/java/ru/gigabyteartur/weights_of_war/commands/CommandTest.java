@@ -186,6 +186,21 @@ public class CommandTest
         assertEquals(9, command.ChooseOutputIndex(net, 0.999, blocked));
     }
 
+    // Реестр команд и размер выхода сети — один контракт: на каждый выход есть имя,
+    // иначе панель и логи сети показывают пустоту там, где команда существует.
+    @Test
+    public void commandNamesCoverEveryOutputNeuron()
+    {
+        ArrayList<String> names = CommandThink.GetCommandNames();
+
+        assertEquals(CommandThink.COMMAND_COUNT, names.size());
+        for (String name : names)
+        {
+            assertNotNull(name);
+            assertFalse(name.isEmpty());
+        }
+    }
+
     // Создаёт нейросеть с единственным выходным слоем заданного размера
     // и устанавливает сигналы его нейронов (остальные — 0).
     private static NeuroNet CreateOutputNet(int outputSize, double... signals)

@@ -51,6 +51,12 @@ public class CommandThink extends CommandUnit
     public final static int NEURON_ATTACK_TARGET = 0;   // CommandAttackTarget («Атакует цель»).
     public final static int NEURON_HEAL_WOUNDED = 10;   // CommandHealNearestWounded («Лечит союзника»).
 
+    // Число выходных нейронов сети = число команд в реестре CreateCommand (индексы 0..COMMAND_COUNT-1).
+    // Выходной слой плотный и не может пропустить индекс: у юнита без нейрона 11 не было бы
+    // и случайного шага, поэтому слой растёт вместе с реестром, а недоступные команде типы
+    // юнитов отсекаются GetBlockedIndices.
+    public final static int COMMAND_COUNT = 12;
+
     private ArrayList<SensorCommon> sensors;
 
     public CommandThink()
@@ -284,11 +290,12 @@ public class CommandThink extends CommandUnit
             //case 8: return new CommandAttackNearest();
             case 9: return new CommandMoveToOwnCore();
             case 10: return new CommandHealNearestWounded();
+            case 11: return new CommandStepRandom();
             default: return null;
         }
     }
 
-    // Возвращает имена команд, соответствующих выходным нейронам (индексы 0..10).
+    // Возвращает имена команд, соответствующих выходным нейронам (индексы 0..COMMAND_COUNT-1).
     public static ArrayList<String> GetCommandNames()
     {
         ArrayList<String> names = new ArrayList<String>();
@@ -303,6 +310,7 @@ public class CommandThink extends CommandUnit
         names.add("Атакует ближайшего"); // 8 CommandAttackNearest
         names.add("К ядру");             // 9 CommandMoveToOwnCore
         names.add("Лечит союзника");     // 10 CommandHealNearestWounded
+        names.add("Случайный шаг");      // 11 CommandStepRandom
         return names;
     }
 

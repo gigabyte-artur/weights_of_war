@@ -2,6 +2,7 @@ package ru.gigabyteartur.weights_of_war.brains;
 
 import com.badlogic.gdx.Gdx;
 import ru.gigabyteartur.weights_of_war.GameWorld;
+import ru.gigabyteartur.weights_of_war.commands.CommandStepRandom;
 import ru.gigabyteartur.weights_of_war.commands.CommandUnit;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 
@@ -18,9 +19,6 @@ import java.util.Random;
 // дёргается из стороны в сторону каждый кадр.
 public class CommandWander extends CommandUnit
 {
-    // Длина шага вперёд, px. Держится маленькой: юнит просто переставляет точку
-    // притяжения на каждом кадре и идёт в выбранную сторону.
-    public final static int STEP_PX = 30;
     // Срок жизни одного направления, игровых секунд.
     public final static float WANDER_SECONDS = 5f;
 
@@ -41,7 +39,7 @@ public class CommandWander extends CommandUnit
         this.random = random;
     }
 
-    // Направление выбранного шага (0, пока шаг не начался).
+    // Вектор выбранного шага (0, пока шаг не начался).
     public int getDx()
     {
         return dx;
@@ -70,7 +68,9 @@ public class CommandWander extends CommandUnit
 
         if (!initialized)
         {
-            PickDirection(unit, world);
+            int[] direction = CommandStepRandom.PickDirection(unit, world, random);
+            dx = direction[0];
+            dy = direction[1];
             initialized = true;
         }
 
@@ -96,46 +96,6 @@ public class CommandWander extends CommandUnit
         unit.setTarget(targetX, targetY);
         unit.MoveToTarget(world);
         return false;
-    }
-
-    // Одно из четырёх направлений, не выводящее юнита за край карты.
-    // Если все упираются в границу (юнит в углу), берётся первое из выбранных.
-    private void PickDirection(BattleUnitCommon unit, GameWorld world)
-    {
-        int[] chosen = PickDirection(unit, world, random);
-        dx = chosen[0];
-        dy = chosen[1];
-    }
-
-    // Отдельной статической функцией: то же правило проверяется тестом без
-    // создания команды и без подмены Gdx.
-    public static int[] PickDirection(BattleUnitCommon unit, GameWorld world, Random random)
-    {
-        int[][] directions = {{0, STEP_PX}, {0, -STEP_PX}, {-STEP_PX, 0}, {STEP_PX, 0}};
-        int first = random.nextInt(directions.length);
-        for (int attempt = 0; attempt < directions.length; attempt++)
-        {
-            int[] candidate = directions[(first + attempt) % directions.length];
-            if (IsInsideWorld(world, unit, candidate[0], candidate[1]))
-            {
-                return candidate;
-            }
-        }
-        return directions[first];
-    }
-
-    // Проверка, что шаг оставляет юнита внутри мира. Мир без границ
-    // (world == null) не ограничивает направление.
-    public static boolean IsInsideWorld(GameWorld world, BattleUnitCommon unit, int dx, int dy)
-    {
-        if (world == null)
-        {
-            return true;
-        }
-        int x = unit.getX() + dx;
-        int y = unit.getY() + dy;
-        return x >= world.getWorldLeft() && x + unit.getWidth() <= world.getWorldRight()
-                && y >= world.getWorldBottom() && y + unit.getHeight() <= world.getWorldTop();
     }
 
     @Override
