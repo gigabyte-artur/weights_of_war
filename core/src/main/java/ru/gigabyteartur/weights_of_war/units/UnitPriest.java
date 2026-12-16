@@ -4,7 +4,6 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import ru.gigabyteartur.weights_of_war.GameWorld;
-import ru.gigabyteartur.weights_of_war.TextureCache;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.commands.CommandHealNearestWounded;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorCommon;
@@ -58,7 +57,7 @@ public class UnitPriest extends BattleUnitCommon
     @Override
     public void SetMainTexture()
     {
-        mainTexture = TextureCache.GetTexture("priest.png");
+        SetUnitTexture("priest.png");
     }
 
     // Текущее количество маны.

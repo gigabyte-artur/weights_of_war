@@ -144,11 +144,17 @@ public abstract class BattleObject extends PlacedObject
         return dx * dx + dy * dy;
     }
 
+    // Возвращает текстуру для отрисовки. Подклассы могут выбирать вариант по режиму отладки.
+    protected Texture getDrawTexture()
+    {
+        return mainTexture;
+    }
+
     // Отрисовка боевого объекта.
     @Override
     public void Show(SpriteBatch batch)
     {
-        batch.draw(mainTexture, getX(), getY(), getWidth(), getHeight());
+        batch.draw(getDrawTexture(), getX(), getY(), getWidth(), getHeight());
         DrawFactionCircle(batch);
         DrawHealthBar(batch);
         if (selected)

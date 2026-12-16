@@ -16,6 +16,7 @@ import ru.gigabyteartur.weights_of_war.commands.CommandThink;
 import ru.gigabyteartur.weights_of_war.commands.CommandUnit;
 import ru.gigabyteartur.weights_of_war.commands.OrderTracker;
 import ru.gigabyteartur.weights_of_war.GameWorld;
+import ru.gigabyteartur.weights_of_war.TextureCache;
 import ru.gigabyteartur.weights_of_war.brains.UnitBrain;
 import ru.gigabyteartur.weights_of_war.neuro_net.DenseLayer;
 import ru.gigabyteartur.weights_of_war.neuro_net.NeuroNet;
@@ -84,6 +85,9 @@ public abstract class BattleUnitCommon extends BattleObject
     // приказа у обученного юнита: пока действие держится, мозг спрашивают сразу,
     // без паузы «на подумать», и юнит движется непрерывно, а не шагами с простоями.
     private boolean scriptedContinues = false;
+    // Путь закрашенной текстуры юнита: по нему же находится и прозрачная копия
+    // («transparent/» + путь). null — у юнита нет текстуры-двойника, рисуется mainTexture.
+    private String texturePath = null;
     private ArrayList<CommandUnit> commandsQueue = new ArrayList<CommandUnit>();        // очередь команд.
 
     protected float separationRadius = 30f;      // Радиус отталкивания от союзников (boids).
@@ -879,14 +883,35 @@ public abstract class BattleUnitCommon extends BattleObject
         return neuroNet;
     }
 
-    // Отрисовка юнита: цветной фон класса + базовая отрисовка + номер волны.
+    // Отрисовка юнита: в отладке цветной фон класса, базовая отрисовка + номер волны.
     @Override
     public void Show(SpriteBatch batch)
     {
         DrawAttackLine(batch);
-        DrawClassBackground(batch);
+        if (GameWorld.getDebugMode())
+        {
+            DrawClassBackground(batch);
+        }
         super.Show(batch);
         DrawGenerationNumber(batch);
+    }
+
+    // Загружает закрашенную текстуру юнита и запоминает её путь для прозрачной копии.
+    protected void SetUnitTexture(String path)
+    {
+        texturePath = path;
+        mainTexture = TextureCache.GetTexture(path);
+    }
+
+    // В отладке рисуется закрашенная текстура, в обычном режиме — копия с прозрачным фоном.
+    @Override
+    protected Texture getDrawTexture()
+    {
+        if (GameWorld.getDebugMode() || texturePath == null)
+        {
+            return mainTexture;
+        }
+        return TextureCache.GetTexture("transparent/" + texturePath);
     }
 
     // Отрисовка цветного фона класса юнита позади текстуры.

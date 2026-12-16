@@ -1,7 +1,6 @@
 package ru.gigabyteartur.weights_of_war.units;
 
 import com.badlogic.gdx.graphics.Color;
-import ru.gigabyteartur.weights_of_war.TextureCache;
 
 // Юнит-лучник.
 public class UnitArcher extends BattleUnitCommon
@@ -34,7 +33,7 @@ public class UnitArcher extends BattleUnitCommon
     @Override
     public void SetMainTexture()
     {
-        mainTexture = TextureCache.GetTexture("archer.png");
+        SetUnitTexture("archer.png");
     }
 
     // Установка размеров по умолчанию.

@@ -1,7 +1,6 @@
 package ru.gigabyteartur.weights_of_war.units;
 
 import com.badlogic.gdx.graphics.Color;
-import ru.gigabyteartur.weights_of_war.TextureCache;
 
 // Юнит-щитовик.
 public class UnitShieldman extends BattleUnitCommon
@@ -34,7 +33,7 @@ public class UnitShieldman extends BattleUnitCommon
     @Override
     public void SetMainTexture()
     {
-        mainTexture = TextureCache.GetTexture("shieldman.png");
+        SetUnitTexture("shieldman.png");
     }
 
     // Установка размеров по умолчанию.

@@ -3,7 +3,6 @@ package ru.gigabyteartur.weights_of_war.units;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import ru.gigabyteartur.weights_of_war.GameWorld;
-import ru.gigabyteartur.weights_of_war.TextureCache;
 
 // Юнит-разведчик: быстрый мобильный юнит, контролирующий видимость карты.
 // Получает фитнесс за одиночную разведку — чем меньше союзников в поле зрения, тем выше прирост.
@@ -42,7 +41,7 @@ public class UnitScout extends BattleUnitCommon
     @Override
     public void SetMainTexture()
     {
-        mainTexture = TextureCache.GetTexture("scout.png");
+        SetUnitTexture("scout.png");
     }
 
     // Обновление: базовая логика + накопление фитнесса за одиночную разведку.
