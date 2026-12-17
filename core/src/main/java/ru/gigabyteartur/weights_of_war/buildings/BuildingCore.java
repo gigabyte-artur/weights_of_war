@@ -25,7 +25,7 @@ public class BuildingCore extends BattleBuildingCommon
     public final static int DEFAULT_HEIGHT = 100;        // Высота ядра по умолчанию.
     public final static int DEFAULT_MAX_HEALTH = 1000;   // Максимальное здоровье ядра.
     public final static int DEFAULT_SIGHT_RANGE = 400;   // Радиус обзора ядра, px.
-    public final static float PRODUCTION_INTERVAL = 60f; // Интервал производства, сек.
+    public final static float PRODUCTION_INTERVAL = 60f; // Временная база регена маны жреца (см. UnitPriest.MANA_REGEN_PER_SECOND); на производство волн больше не влияет.
     public final static int SWORDMEN_COUNT = 10;          // Мечников за один раз.
     public final static int ARCHERS_COUNT = 10;           // Лучников за один раз.
     public final static int SHIELDMEN_COUNT = 10;         // Щитовиков за один раз.
@@ -37,8 +37,15 @@ public class BuildingCore extends BattleBuildingCommon
     public final static double ENEMY_GENE_TRANSFER_RATE = 0.03; // Вероятность переноса генов лучшего врага в следующее поколение.
     public final static double TOWER_DESTROYED_SKIP_RATE = 0.3;  // Вероятность пропуска генерации юнитов при разрушенной башне.
     public final static int LIMIT_BEST_UNITS = 5;                // Лимит лучших юнитов в пуле.
+    public final static int START_GOLD = 1500;               // Стартовое золото ядра.
+    public final static int WAVE_COST = 1000;                // Золото, списываемое за произведённую волну.
+    public final static float PRODUCTION_COOLDOWN = 10f;     // Минимальный интервал между волнами одного ядра, сек.
+    public final static int GOLD_REWARD_UNIT = 50;           // Золото ядру за уничтожение вражеского юнита.
+    public final static int GOLD_REWARD_TOWER = 1000;        // Золото ядру за разрушение вражеской башни.
+    public final static int GOLD_REWARD_CORE = 3000;         // Золото ядру за разрушение вражеского ядра.
 
-    private float productionTimer = 0f;                  // Таймер производства.
+    private int gold = START_GOLD;                       // Текущее золото ядра.
+    private float productionCooldown = 0f;               // Отсчёт до следующей возможной волны, сек.
     private int GenerationNumber = 0;                    // Номер генерации.
     private ArrayList<NeuroNet> NetSwordmen = new ArrayList<>();    // Пул лучших нейросетей мечников (до трёх чемпионов).
     private ArrayList<NeuroNet> NetArchers = new ArrayList<>();     // Пул лучших нейросетей лучников.
@@ -92,25 +99,39 @@ public class BuildingCore extends BattleBuildingCommon
             return;
         }
 
-        productionTimer += Gdx.graphics.getDeltaTime() * world.getGameSpeed();
-        if (productionTimer >= PRODUCTION_INTERVAL)
+        float dt = Gdx.graphics.getDeltaTime() * world.getGameSpeed();
+        if (productionCooldown > 0f)
         {
-            productionTimer -= PRODUCTION_INTERVAL;
-            ProduceUnits(world);
+            productionCooldown = Math.max(0f, productionCooldown - dt);
+        }
+
+        // Волна произойдёт, когда накопится WAVE_COST золота и спадёт кулдаун.
+        // Золото списывается только за успешный выпуск: если ProduceUnits пропустил
+        // волну из-за разрушенной башни (вернул false), золото остаётся нетронутым,
+        // но кулдаун взводится — иначе ядро крутило бы бросок пропуска каждый кадр.
+        if (gold >= WAVE_COST && productionCooldown <= 0f)
+        {
+            if (ProduceUnits(world))
+            {
+                gold -= WAVE_COST;
+            }
+            productionCooldown = PRODUCTION_COOLDOWN;
         }
     }
 
     // Производит отряд юнитов рядом с ядром и отправляет их в бой.
     // Для нового юнита сначала переиспользуется мёртвый объект того же класса.
     // public, потому что режим ядра (эволюция или вписанная стратегия) проверяется
-    // тестами из пакета brains: им нужен один цикл выпуска без ожидания 60 секунд.
-    public void ProduceUnits(GameWorld world)
+    // тестами: им нужен один цикл выпуска напрямую. Возвращает true, если волна
+    // произведена, и false, если пропущена из-за разрушенной башни (в этом случае
+    // золото ядра не тратится — см. Update).
+    public boolean ProduceUnits(GameWorld world)
     {
         // Если сторожевая башня фракции разрушена, с вероятностью TOWER_DESTROYED_SKIP_RATE
         // пропускаем генерацию нового поколения юнитов.
         if (world.IsTowerDestroyed(getFraction()) && random.nextDouble() < TOWER_DESTROYED_SKIP_RATE)
         {
-            return;
+            return false;
         }
 
         GenerationNumber++;
@@ -313,6 +334,7 @@ public class BuildingCore extends BattleBuildingCommon
             unit.ResetUnitState();
             PrepareUnit(unit, scoutsOffspring.get(i));
         }
+        return true;
     }
 
     // Список заглушек вместо потомков: вписанному ядру сети не нужны, но цикл
@@ -513,6 +535,24 @@ public class BuildingCore extends BattleBuildingCommon
     public int getGenerationNumber()
     {
         return GenerationNumber;
+    }
+
+    // Текущее золото ядра.
+    public int getGold()
+    {
+        return gold;
+    }
+
+    // Начисляет золото ядру (награда за уничтожение вражеских объектов).
+    public void addGold(int amount)
+    {
+        gold += amount;
+    }
+
+    // Отсчёт до следующей возможной волны (<= 0 — кулдаун истёк).
+    public float getProductionCooldown()
+    {
+        return productionCooldown;
     }
 
     // Фитнесс лучшей сохранённой в ядре нейросети мечников.

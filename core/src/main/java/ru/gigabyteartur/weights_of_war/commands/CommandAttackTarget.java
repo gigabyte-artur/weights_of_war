@@ -3,6 +3,8 @@ package ru.gigabyteartur.weights_of_war.commands;
 import com.badlogic.gdx.Gdx;
 import ru.gigabyteartur.weights_of_war.BattleObject;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 import ru.gigabyteartur.weights_of_war.units.UnitShieldman;
 import ru.gigabyteartur.weights_of_war.GameWorld;
@@ -83,10 +85,25 @@ public class CommandAttackTarget extends CommandUnit
                 int newHealth = Math.max(0, target.getHealth() - damageToApply);
                 target.setHealth(newHealth);
 
-                // Разовый бонус фитнесса за уничтожение вражеского юнита.
-                if (newHealth == 0 && target instanceof BattleUnitCommon)
+                // Разовые награды за уничтожение цели. Золото начисляется ядру
+                // фракции атакующего юнита: юнит — GOLD_REWARD_UNIT, башня — GOLD_REWARD_TOWER,
+                // ядро — GOLD_REWARD_CORE. Убийства башней золота не дают (башня бьёт мимо
+                // CommandAttackTarget), так что правило «золото только от юнитов» соблюдено.
+                if (newHealth == 0)
                 {
-                    unit.IncreaseFit(BattleUnitCommon.KILL_FIT_BONUS, BattleUnitCommon.FitType.KILLED_ENEMY_UNIT);
+                    if (target instanceof BattleUnitCommon)
+                    {
+                        unit.IncreaseFit(BattleUnitCommon.KILL_FIT_BONUS, BattleUnitCommon.FitType.KILLED_ENEMY_UNIT);
+                        world.CreditKillGold(unit, BuildingCore.GOLD_REWARD_UNIT);
+                    }
+                    else if (target instanceof BuildingTower)
+                    {
+                        world.CreditKillGold(unit, BuildingCore.GOLD_REWARD_TOWER);
+                    }
+                    else if (target instanceof BuildingCore)
+                    {
+                        world.CreditKillGold(unit, BuildingCore.GOLD_REWARD_CORE);
+                    }
                 }
 
                 // Отмечаем, что цель атакована (для сенсора «Я атакован»).

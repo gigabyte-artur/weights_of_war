@@ -814,6 +814,19 @@ public class GameWorld {
         return null;
     }
 
+    // Начисляет золото ядру фракции убийцы за уничтожение вражеского объекта.
+    // Золото получает ядро (не башня): убийства башней золота не дают, награда
+    // только за добывание юнитом. Награда уходит живому ядру той же фракции,
+    // что и убийца; если своего ядра нет — начисления нет.
+    public void CreditKillGold(BattleUnitCommon killer, int amount)
+    {
+        BattleBuildingCommon core = FindOwnCore(killer);
+        if (core != null)
+        {
+            ((BuildingCore) core).addGold(amount);
+        }
+    }
+
     // Возвращает true, если сторожевая башня заданной фракции разрушена.
     // Если башни этой фракции нет — возвращает false (штраф не применяется).
     public boolean IsTowerDestroyed(Fraction fraction)
