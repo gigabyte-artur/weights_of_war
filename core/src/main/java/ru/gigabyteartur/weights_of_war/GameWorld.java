@@ -49,7 +49,7 @@ public class GameWorld {
     // Радиус, на котором башня не может стоять рядом с чужим зданием, px (радиус атаки башни).
     private final static int TOWER_BUILDING_CLEARANCE = BuildingTower.ATTACK_RANGE;
     // Сколько золотых шахт появляется в мире.
-    public final static int GOLD_MINE_COUNT = 3;
+    public final static int GOLD_MINE_COUNT = 5;
     // Золотая шахта ставится не ближе этого расстояния между центрами к любому зданию,
     // своего цвета или чужого, px.
     public final static int GOLD_MINE_BUILDING_DISTANCE = 500;

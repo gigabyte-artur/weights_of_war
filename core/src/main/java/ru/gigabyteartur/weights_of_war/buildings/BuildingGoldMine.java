@@ -13,7 +13,7 @@ public class BuildingGoldMine extends BattleBuildingCommon
     public final static int DEFAULT_WIDTH = 80;          // Ширина шахты.
     public final static int DEFAULT_HEIGHT = 80;         // Высота шахты.
     public final static int DEFAULT_MAX_HEALTH = 500;    // Прочность шахты: её нельзя снизить навсегда.
-    public final static int GOLD_PER_SECOND = 20;        // Золото владельцу в игровую секунду.
+    public final static int GOLD_PER_SECOND = 8;         // Золото владельцу в игровую секунду.
 
     private float goldRemainder = 0f;                    // Накопленная дробная часть начислений.
 
