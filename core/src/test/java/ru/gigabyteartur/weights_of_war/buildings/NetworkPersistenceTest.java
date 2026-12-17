@@ -246,10 +246,11 @@ public class NetworkPersistenceTest extends HeadlessGdxTest
     }
 
     @Test
-    public void worldWithoutAnyCoreKeepsTheOldBestAliveFallback()
+    public void worldWithoutCoresWritesNoFiles()
     {
-        // Запасной путь: мир без ядер (так устроена часть тестов и внешних прогонов)
-        // должен сохранять по-прежнему лучшего живого юнита, иначе поведение сломается.
+        // Новый критерий донора: только не-вписанные ядра, отсортированные по generationNumber.
+        // Мир без ядер (или только с вписанными) не имеет доноров — файлы не пишутся.
+        // Старый fallback на GetBestAliveUnit убран: он писал юнита проигравшей стороны (замеренный баг).
         GameWorld world = new GameWorld();
         UnitSwordman unit = new UnitSwordman(10, 10);
         unit.setFraction(red);
@@ -259,7 +260,7 @@ public class NetworkPersistenceTest extends HeadlessGdxTest
 
         world.SaveBestNetworks();
 
-        assertTrue(new File(savesDir, "Swordman.xml").exists(),
-                "без ядер сохраняется лучший живой юнит класса");
+        assertFalse(new File(savesDir, "Swordman.xml").exists(),
+                "без не-вписанных ядер файлы не пишутся");
     }
 }

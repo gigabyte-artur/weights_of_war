@@ -386,6 +386,10 @@ public class GameWorld {
     // Каталог сохранений, подменённый тестом (null — обычный ~/.WeightsOfWar/saves).
     private static String savesDirectoryOverride = null;
 
+    // Генератор случайных чисел для выбора донорского ранга при загрузке.
+    // Подменяется тестами для детерминированной проверки распределения.
+    private static Random donorRandom = new Random();
+
     // Возвращает абсолютный путь к каталогу сохранений (общий для GUI и headless-режимов).
     private static String SavesDirectory()
     {
@@ -402,30 +406,127 @@ public class GameWorld {
         savesDirectoryOverride = path;
     }
 
+    // Подменяет генератор случайных чисел для выбора донорского ранга.
+    static void SetDonorRandomForTests(Random random)
+    {
+        donorRandom = random != null ? random : new Random();
+    }
+
     // Загружает сохранённые нейросети из каталога сохранений во все ядра фракций.
-    // Если файла нет — соответствующая нейросеть остаётся пустой и создастся случайно при первой волне.
+    // Каждое не-вписанное ядро независимо выбирает донорский ранг (1/2/3) с вероятностями
+    // 65/30/15 (нормализуется при меньшем числе доступных рангов). Для каждого типа юнитов
+    // загружается сеть из выбранного ранга; если её нет — подстановка из следующего доступного ранга.
     private void LoadSavedNeuroNets()
     {
         String dir = SavesDirectory();
-        NeuroNet swordmanNet = LoadNetIfExists(dir + File.separator + "Swordman.xml");
-        NeuroNet archerNet = LoadNetIfExists(dir + File.separator + "Archer.xml");
-        NeuroNet shieldmanNet = LoadNetIfExists(dir + File.separator + "Shieldman.xml");
-        NeuroNet priestNet = LoadNetIfExists(dir + File.separator + "Priest.xml");
-        NeuroNet scoutNet = LoadNetIfExists(dir + File.separator + "Scout.xml");
 
+        // Определяем доступные ранги (те, у которых есть хотя бы один файл)
+        List<Integer> availableRanks = new ArrayList<>();
+        String[] baseNames = {"Swordman", "Archer", "Shieldman", "Priest", "Scout"};
+
+        for (int rank = 1; rank <= 3; rank++)
+        {
+            String suffix = rank == 1 ? "" : "_" + rank;
+            boolean hasAnyFile = false;
+            for (String baseName : baseNames)
+            {
+                File file = new File(dir, baseName + suffix + ".xml");
+                if (file.exists())
+                {
+                    hasAnyFile = true;
+                    break;
+                }
+            }
+            if (hasAnyFile)
+            {
+                availableRanks.add(rank);
+            }
+        }
+
+        if (availableRanks.isEmpty())
+        {
+            // Нет сохранений — все ядра получат случайные сети при первой волне
+            return;
+        }
+
+        // Загружаем сети для каждого не-вписанного ядра
         for (PlacedObject object : units)
         {
             if (object instanceof BuildingCore)
             {
                 BuildingCore core = (BuildingCore) object;
-                // Вписанному ядру сети не нужны: оно не учится и не должно
-                // сохранять чемпионов обратно в общий файл.
                 if (!core.isScripted())
                 {
-                    core.SetNeuroNets(swordmanNet, archerNet, shieldmanNet, priestNet, scoutNet);
+                    // Выбираем ранг для этого ядра
+                    int selectedRank = SelectDonorRank(availableRanks);
+
+                    // Загружаем все 5 типов из выбранного ранга (с подстановкой)
+                    NeuroNet[] nets = new NeuroNet[5];
+                    for (int t = 0; t < baseNames.length; t++)
+                    {
+                        nets[t] = LoadNetWithFallback(dir, baseNames[t], selectedRank, availableRanks);
+                    }
+
+                    core.SetNeuroNets(nets[0], nets[1], nets[2], nets[3], nets[4]);
                 }
             }
         }
+    }
+
+    // Выбирает донорский ранг с вероятностями 65/30/15 (нормализуется при 1-2 рангах).
+    private int SelectDonorRank(List<Integer> availableRanks)
+    {
+        int n = availableRanks.size();
+        double roll = donorRandom.nextDouble();
+
+        if (n == 1)
+        {
+            return availableRanks.get(0);
+        }
+        if (n == 2)
+        {
+            // 65/35 split
+            return roll < 0.65 ? availableRanks.get(0) : availableRanks.get(1);
+        }
+        // 65/30/15
+        if (roll < 0.65)
+        {
+            return availableRanks.get(0);
+        }
+        if (roll < 0.95)
+        {
+            return availableRanks.get(1);
+        }
+        return availableRanks.get(2);
+    }
+
+    // Загружает нейросеть заданного типа из выбранного ранга; если её нет — пробует остальные доступные ранги.
+    private NeuroNet LoadNetWithFallback(String dir, String baseName, int selectedRank, List<Integer> availableRanks)
+    {
+        // Пробуем выбранный ранг
+        String suffix = selectedRank == 1 ? "" : "_" + selectedRank;
+        NeuroNet net = LoadNetIfExists(dir + File.separator + baseName + suffix + ".xml");
+        if (net != null)
+        {
+            return net;
+        }
+
+        // Пробуем остальные доступные ранги в порядке возрастания
+        for (Integer rank : availableRanks)
+        {
+            if (rank == selectedRank)
+            {
+                continue;
+            }
+            suffix = rank == 1 ? "" : "_" + rank;
+            net = LoadNetIfExists(dir + File.separator + baseName + suffix + ".xml");
+            if (net != null)
+            {
+                return net;
+            }
+        }
+
+        return null;
     }
 
     // Загружает нейросеть из файла, если он существует; иначе возвращает null.
@@ -1444,7 +1545,10 @@ public class GameWorld {
         return best;
     }
 
-    // Сохраняет лучшую по фиту нейросеть каждого типа юнитов в каталог сохранений (для переноса прогресса между играми).
+    // Сохраняет нейросети трёх лучших ядер (по generationNumber) в каталог сохранений.
+    // Верхние три ядра становятся рангами 1/2/3; каждое ядро пишет свои пулы чемпионов
+    // для всех пяти типов юнитов. При загрузке каждое ядро независимо выбирает ранг
+    // с вероятностями 65/30/15 (нормализуется при меньшем числе доступных рангов).
     public void SaveBestNetworks()
     {
         File dir = new File(SavesDirectory());
@@ -1453,83 +1557,60 @@ public class GameWorld {
             dir.mkdirs();
         }
 
-        SaveBestNetwork(UnitSwordman.class, "Swordman.xml");
-        SaveBestNetwork(UnitArcher.class, "Archer.xml");
-        SaveBestNetwork(UnitShieldman.class, "Shieldman.xml");
-        SaveBestNetwork(UnitPriest.class, "Priest.xml");
-        SaveBestNetwork(UnitScout.class, "Scout.xml");
-    }
-
-    // Сохраняет нейросеть лучшего по фиту живого юнита заданного класса в файл.
-    private <T extends BattleUnitCommon> void SaveBestNetwork(Class<T> unitClass, String fileName)
-    {
-        // Донор — пул чемпионов ядра, а не лучший живой юнит класса.
-        //
-        // Раньше здесь стоял GetBestAliveUnit: файл класса обновлялся, только если к
-        // концу партии жив хоть один обучающийся юнит этого класса. Ядро гибнет на
-        // 10-16 поколении, партия этим же и кончается, поэтому в XML доезжала
-        // примерно половина обновлений (47 из 100 в замере на 20 партиях), а иногда
-        // не обновлялся ни один файл. Пул чемпионов ядра переживает и юнитов, и само
-        // ядро (ядра из units не удаляются), так что он и есть носитель прогресса.
-        NeuroNet champion = GetBestChampionNet(unitClass);
-        if (champion == null)
-        {
-            // Мир без эволюционных ядер (или их пулы пусты) — прежний путь.
-            T best = GetBestAliveUnit(unitClass);
-            if (best != null)
-            {
-                champion = best.getNeuroNet();
-            }
-        }
-        if (champion != null)
-        {
-            champion.SaveToFile(new File(SavesDirectory(), fileName).getPath());
-        }
-    }
-
-    // Лучшая по фиту сеть среди пулов чемпионов обучающихся ядер команды-победителя.
-    // Вписанные (scripted) ядра пропускаются: генов они не несут, и их сеть —
-    // не прогресс обучения. Возвращает null, если пулов с сетями нет.
-    private NeuroNet GetBestChampionNet(Class<? extends BattleUnitCommon> unitClass)
-    {
-        NeuroNet best = null;
-        int bestFit = 0;
-        Fraction winner = FindWinnerFraction();
+        // Собираем все не-вписанные ядра
+        List<BuildingCore> donors = new ArrayList<>();
         for (PlacedObject object : units)
         {
-            if (!(object instanceof BuildingCore))
+            if (object instanceof BuildingCore)
             {
-                continue;
-            }
-            BuildingCore core = (BuildingCore) object;
-            if (core.isScripted() || !IsCoreOnWinningSide(core, winner))
-            {
-                continue;
-            }
-            NeuroNet net = core.GetChampionNet(unitClass);
-            if (net == null)
-            {
-                continue;
-            }
-            int fit = core.GetChampionFit(unitClass);
-            if (best == null || fit > bestFit)
-            {
-                best = net;
-                bestFit = fit;
+                BuildingCore core = (BuildingCore) object;
+                if (!core.isScripted())
+                {
+                    donors.add(core);
+                }
             }
         }
-        return best;
+
+        // Сортируем по generationNumber по убыванию, при равенстве — по сумме фитов чемпионов
+        donors.sort((a, b) -> {
+            int genCmp = Integer.compare(b.getGenerationNumber(), a.getGenerationNumber());
+            if (genCmp != 0) return genCmp;
+            return Integer.compare(SumChampionFits(b), SumChampionFits(a));
+        });
+
+        // Записываем верхние три ядра как ранги 1/2/3
+        String[] suffixes = {"", "_2", "_3"};
+        @SuppressWarnings("unchecked")
+        Class<? extends BattleUnitCommon>[] types = new Class[]{UnitSwordman.class, UnitArcher.class, UnitShieldman.class, UnitPriest.class, UnitScout.class};
+        String[] baseNames = {"Swordman", "Archer", "Shieldman", "Priest", "Scout"};
+
+        int maxRanks = Math.min(3, donors.size());
+        for (int rank = 0; rank < maxRanks; rank++)
+        {
+            BuildingCore donor = donors.get(rank);
+            for (int t = 0; t < types.length; t++)
+            {
+                NeuroNet net = donor.GetChampionNet(types[t]);
+                if (net != null)
+                {
+                    String fileName = baseNames[t] + suffixes[rank] + ".xml";
+                    net.SaveToFile(new File(dir, fileName).getPath());
+                }
+            }
+        }
     }
 
-    // Ядро — источник генов только если оно принадлежит стороне-победителю.
-    // Без победителя (нет живых ядер) или без команд донорами остаются все не-вписанные ядра.
-    private boolean IsCoreOnWinningSide(BuildingCore core, Fraction winner)
+    // Сумма фитов лучших чемпионов ядра по всем пяти типам юнитов.
+    // Используется как тай-брейкер при ранжировании доноров.
+    private int SumChampionFits(BuildingCore core)
     {
-        if (winner == null || winner.getTeam() == null)
-        {
-            return true;
-        }
-        return Team.SameTeam(winner, core.getFraction());
+        int sum = 0;
+        sum += core.GetChampionFit(UnitSwordman.class);
+        sum += core.GetChampionFit(UnitArcher.class);
+        sum += core.GetChampionFit(UnitShieldman.class);
+        sum += core.GetChampionFit(UnitPriest.class);
+        sum += core.GetChampionFit(UnitScout.class);
+        return sum;
     }
 
     // Возвращает живого юнита заданного класса с наибольшим фитом среди вражеских
