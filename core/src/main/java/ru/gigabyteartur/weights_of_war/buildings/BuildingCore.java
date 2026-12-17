@@ -549,6 +549,13 @@ public class BuildingCore extends BattleBuildingCommon
         gold += amount;
     }
 
+    // Задаёт золото ядра: так ядро, выросшее из лагеря, стартует со своим
+    // стартовым капиталом, а не с START_GOLD.
+    public void setGold(int gold)
+    {
+        this.gold = gold;
+    }
+
     // Отсчёт до следующей возможной волны (<= 0 — кулдаун истёк).
     public float getProductionCooldown()
     {

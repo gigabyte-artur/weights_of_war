@@ -6,6 +6,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
@@ -34,6 +35,7 @@ public class MiniMap
 
     private final static float UNIT_DOT = 3.5f;                                //Side юнита-точки, px.
     private final static float TOWER_SQUARE = 6f;                              // Сторона квадрата башни, px.
+    private final static float CAMP_SQUARE = 7f;                               // Сторона квадрата лагеря варваров, px.
     private final static float MINE_SQUARE = 8f;                               // Сторона квадрата золотой шахты, px.
     private final static float MINE_DOT = 2.5f;                                // Золотая точка внутри квадрата шахты, px.
     private final static float CORE_SQUARE = 10f;                              // Сторона квадрата ядра, px.
@@ -169,6 +171,13 @@ public class MiniMap
         {
             UiTheme.rect(batch, cx - TOWER_SQUARE / 2f, cy - TOWER_SQUARE / 2f,
                     TOWER_SQUARE, TOWER_SQUARE, UiTheme.withAlpha(faction, 0.9f, tmpColor));
+            return;
+        }
+
+        if (object instanceof BuildingBarbarianCamp)
+        {
+            UiTheme.rect(batch, cx - CAMP_SQUARE / 2f, cy - CAMP_SQUARE / 2f,
+                    CAMP_SQUARE, CAMP_SQUARE, UiTheme.withAlpha(faction, 0.9f, tmpColor));
             return;
         }
 

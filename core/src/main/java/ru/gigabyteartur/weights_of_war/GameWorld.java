@@ -4,6 +4,7 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
@@ -54,6 +55,40 @@ public class GameWorld {
     public final static int GOLD_MINE_BUILDING_DISTANCE = 500;
     // Шаг детерминированного перебора, когда случайных попыток не хватило, px.
     private final static int GOLD_MINE_GRID_STEP = 100;
+    // Интервал спавна лагеря варваров в игровых секундах: после каждого спавна
+    // бросается новый интервал от CAMP_SPAWN_MIN_SECONDS до CAMP_SPAWN_MAX_SECONDS.
+    public final static float CAMP_SPAWN_MIN_SECONDS = 180f;                 // 3 игровые минуты.
+    public final static float CAMP_SPAWN_MAX_SECONDS = 420f;                 // 7 игровых минут.
+    // Лагерь ставится не ближе этого расстояния между центрами к любому зданию, px.
+    public final static int CAMP_BUILDING_DISTANCE = 500;
+    // Имя фракции, которую получает ядро, выросшее из лагеря.
+    public final static String BARBARIAN_FRACTION_NAME = "Barbarians";
+    // Стартовое золото ядра, выросшего из лагеря.
+    public final static int BARBARIAN_START_GOLD = 1000;
+    // Заранее заложенная палитра из 20 цветов для фракций варваров: при каждом
+    // превращении берётся первый цвет, который пока не занята ни одна живая фракция.
+    public final static Color[] BARBARIAN_COLOR_PALETTE = {
+        new Color(0.55f, 0.08f, 0.12f, 1f),   // Тёмный багрянец.
+        new Color(0.45f, 0.25f, 0.05f, 1f),   // Коричневый.
+        new Color(0.70f, 0.35f, 0.10f, 1f),   // Медный.
+        new Color(0.55f, 0.55f, 0.10f, 1f),   // Оливковый.
+        new Color(0.10f, 0.40f, 0.15f, 1f),   // Мшистый.
+        new Color(0.05f, 0.60f, 0.35f, 1f),   // Изумрудный.
+        Color.TEAL,                       // Бирюзовый.
+        new Color(0.25f, 0.45f, 0.65f, 1f),   // Стальной.
+        Color.NAVY,                       // Тёмно-синий.
+        new Color(0.25f, 0.15f, 0.55f, 1f),   // Индиго.
+        new Color(0.40f, 0.10f, 0.50f, 1f),   // Тёмный фиолетовый.
+        new Color(0.55f, 0.20f, 0.40f, 1f),   // Сливовый.
+        new Color(0.75f, 0.15f, 0.45f, 1f),   // Малиновый.
+        Color.PINK,                       // Розовый.
+        new Color(0.90f, 0.45f, 0.35f, 1f),   // Лососевый.
+        new Color(0.85f, 0.60f, 0.10f, 1f),   // Янтарный.
+        new Color(0.75f, 0.65f, 0.45f, 1f),   // Песочный.
+        new Color(0.35f, 0.40f, 0.45f, 1f),   // Серо-голубой сланец.
+        new Color(0.20f, 0.20f, 0.20f, 1f),   // Угольный.
+        new Color(0.90f, 0.88f, 0.75f, 1f)    // Костяной.
+    };
     // Нейтральная сторона владений, которые «враги всем», пока не захвачены. Команда
     // null даёт это отношение через Team.AreEnemies, поэтому ни поиск целей, ни туман
     // войны правок не требуют; захват заменяет фракцию здания на реальную.
@@ -82,6 +117,9 @@ public class GameWorld {
     private FogOfWar fogOfWar = new FogOfWar();                             // Туман войны.
     private float fogTimer = 0f;                                            // Таймер обновления тумана войны.
     private float neuroLogTimer = 0f;                                       // Таймер логирования нейросети.
+    private float campSpawnTimer = 0f;                                      // Отсчёт до следующего спавна лагеря, игровые секунды.
+    private float nextCampSpawnSeconds = CAMP_SPAWN_MIN_SECONDS;            // Интервал до следующего спавна лагеря.
+    private Random campRandom = new Random();                               // Источник случайности для лагерей.
 
     public GameWorld()
     {
@@ -268,6 +306,9 @@ public class GameWorld {
         // Золотые шахты ставятся последними: зазор в GOLD_MINE_BUILDING_DISTANCE держится
         // от уже размещённых ядер и башен, а не наоборот.
         PlaceGoldMines(random != null ? random : new Random());
+        // Первый лагерь варваров появится позже: интервал бросается от того же зерна.
+        campRandom = random != null ? random : new Random();
+        nextCampSpawnSeconds = RollCampSpawnInterval(campRandom);
         // Загружаем сохранённые нейросети (если есть) во все ядра.
         LoadSavedNeuroNets();
         // Строим начальную сетку тумана войны (до первого обновления).
@@ -478,7 +519,13 @@ public class GameWorld {
     // который смотрит только на чужие здания.
     private boolean IsGoldMineSpotFree(int centerX, int centerY)
     {
-        int minDistanceSquared = GOLD_MINE_BUILDING_DISTANCE * GOLD_MINE_BUILDING_DISTANCE;
+        return IsBuildingSpotFree(centerX, centerY, GOLD_MINE_BUILDING_DISTANCE);
+    }
+
+    // Центр здания не ближе minDistance к центру любого живого здания.
+    private boolean IsBuildingSpotFree(int centerX, int centerY, int minDistance)
+    {
+        int minDistanceSquared = minDistance * minDistance;
         for (PlacedObject object : units)
         {
             if (!(object instanceof BattleBuildingCommon) || object.IsDead())
@@ -494,6 +541,125 @@ public class GameWorld {
             }
         }
         return true;
+    }
+
+    // Игровая логика лагерей варваров: пережившие CAMP_TRANSFORM_TIME превращаются
+    // в ядра, затем идёт отсчёт до следующего спавна. Вызывается из Update мира.
+    void UpdateBarbarianCamps()
+    {
+        // Обход с конца: превращённый лагерь удаляется из списка, а ядро встаёт
+        // на его место — прямой обход в Update сменил бы индексы на ходу.
+        for (int i = units.size() - 1; i >= 0; i--)
+        {
+            PlacedObject object = units.get(i);
+            if (object instanceof BuildingBarbarianCamp && ((BuildingBarbarianCamp) object).IsTransformReady())
+            {
+                units.remove(i);
+                units.add(TransformCampToCore((BuildingBarbarianCamp) object));
+                System.out.println("Camp: barbarian camp survived "
+                        + BuildingBarbarianCamp.CAMP_TRANSFORM_TIME + " game seconds and became a core.");
+            }
+        }
+
+        campSpawnTimer += Gdx.graphics.getDeltaTime() * gameSpeed;
+        if (campSpawnTimer >= nextCampSpawnSeconds)
+        {
+            campSpawnTimer = 0f;
+            nextCampSpawnSeconds = RollCampSpawnInterval(campRandom);
+            SpawnBarbarianCamp();
+        }
+    }
+
+    // Следующий интервал спавна бросается заново: от трёх до семи игровых минут.
+    private float RollCampSpawnInterval(Random random)
+    {
+        return CAMP_SPAWN_MIN_SECONDS + random.nextFloat() * (CAMP_SPAWN_MAX_SECONDS - CAMP_SPAWN_MIN_SECONDS);
+    }
+
+    // Ставит лагерь в случайную точку с зазором от зданий. Если свободной точки
+    // нет, цикл спавна просто пропускается: интервал уже сброшен.
+    private void SpawnBarbarianCamp()
+    {
+        int[] center = FindCampCenter(campRandom);
+        if (center == null)
+        {
+            return;
+        }
+        BuildingBarbarianCamp camp = new BuildingBarbarianCamp(
+                center[0] - BuildingBarbarianCamp.DEFAULT_WIDTH / 2,
+                center[1] - BuildingBarbarianCamp.DEFAULT_HEIGHT / 2);
+        camp.setFraction(NEUTRAL_FRACTION);
+        units.add(camp);
+        System.out.println("Camp: added barbarian camp at (" + center[0] + ", " + center[1] + ").");
+    }
+
+    // Случайная точка карты, где центр лагеря держит зазор CAMP_BUILDING_DISTANCE
+    // от всех живых зданий; половина размера отступается от границ мира.
+    private int[] FindCampCenter(Random random)
+    {
+        int halfWidth = BuildingBarbarianCamp.DEFAULT_WIDTH / 2;
+        int halfHeight = BuildingBarbarianCamp.DEFAULT_HEIGHT / 2;
+        int minX = worldLeft + halfWidth;
+        int maxX = worldRight - halfWidth;
+        int minY = worldBottom + halfHeight;
+        int maxY = worldTop - halfHeight;
+        int spanX = Math.max(1, maxX - minX + 1);
+        int spanY = Math.max(1, maxY - minY + 1);
+
+        for (int attempt = 0; attempt < MAX_CORE_PLACEMENT_ATTEMPTS; attempt++)
+        {
+            int centerX = minX + random.nextInt(spanX);
+            int centerY = minY + random.nextInt(spanY);
+            if (IsBuildingSpotFree(centerX, centerY, CAMP_BUILDING_DISTANCE))
+            {
+                return new int[]{centerX, centerY};
+            }
+        }
+        return null;
+    }
+
+    // Превращает лагерь в полноценное ядро фракции варваров на его месте:
+    // вписанная стратегия (юниты не учатся), стартовое золото BARBARIAN_START_GOLD
+    // и цвет из заранее заложенной палитры.
+    private BuildingCore TransformCampToCore(BuildingBarbarianCamp camp)
+    {
+        int centerX = camp.getX() + camp.getWidth() / 2;
+        int centerY = camp.getY() + camp.getHeight() / 2;
+        BuildingCore core = new BuildingCore(
+                centerX - BuildingCore.DEFAULT_WIDTH / 2,
+                centerY - BuildingCore.DEFAULT_HEIGHT / 2);
+        core.setFraction(new Fraction(BARBARIAN_FRACTION_NAME, FindFreeBarbarianColor(), null));
+        core.setScripted(true);
+        core.setGold(BARBARIAN_START_GOLD);
+        return core;
+    }
+
+    // Первый цвет палитры, который пока не занята ни одна живая фракция. Если
+    // заняты все двадцать (маловероятно), возвращается первый цвет палитры.
+    Color FindFreeBarbarianColor()
+    {
+        for (Color candidate : BARBARIAN_COLOR_PALETTE)
+        {
+            boolean used = false;
+            for (PlacedObject object : units)
+            {
+                if (!(object instanceof BattleObject) || object.IsDead())
+                {
+                    continue;
+                }
+                Fraction fraction = ((BattleObject) object).getFraction();
+                if (fraction != null && fraction.getColor() != null && fraction.getColor().equals(candidate))
+                {
+                    used = true;
+                    break;
+                }
+            }
+            if (!used)
+            {
+                return candidate;
+            }
+        }
+        return BARBARIAN_COLOR_PALETTE[0];
     }
 
     // Каталог сохранений, подменённый тестом (null — обычный ~/.WeightsOfWar/saves).
@@ -789,6 +955,9 @@ public class GameWorld {
         // обновления без ConcurrentModificationException.
         for (int i = 0; i < units.size(); i++)
             units.get(i).Update(this);
+
+        // Превращения лагерей и спавн новых — отдельным проходом, вне цикла обновления.
+        UpdateBarbarianCamps();
 
 
         // Застой списывается раз в поколение — у мира, который владеет временем, а не у
