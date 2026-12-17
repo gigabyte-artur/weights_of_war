@@ -246,4 +246,98 @@ public class SensorTest extends HeadlessGdxTest
         unit.setTargetObject(enemyUnit);
         assertEquals(0, new SensorTargetAllyUnit().CheckSensor(unit, null));
     }
+
+    @Test
+    public void targetInRangeSensorGrowsLinearlyTowardTarget()
+    {
+        Fraction red = new Fraction("Red", null);
+        TestUnit unit = new TestUnit(0, 0);          // 10×10, правый край на x=10.
+        unit.setFraction(red);
+        unit.setAttackRange(40);
+        TestUnit target = new TestUnit(10, 0);       // впритык: зазоры 0 по обеим осям.
+        target.setFraction(red);
+
+        // Цели нет — сенсор молчит.
+        assertEquals(0, new SensorTargetInRange().CheckSensor(unit, null));
+
+        // Впритык — максимум.
+        unit.setTargetObject(target);
+        assertEquals(100, new SensorTargetInRange().CheckSensor(unit, null));
+
+        // Половина радиуса (зазор 20 из 40).
+        target.setXY(30, 0);
+        assertEquals(50, new SensorTargetInRange().CheckSensor(unit, null));
+
+        // Граница радиуса и за ней — ноль.
+        target.setXY(50, 0);
+        assertEquals(0, new SensorTargetInRange().CheckSensor(unit, null));
+        target.setXY(100, 0);
+        assertEquals(0, new SensorTargetInRange().CheckSensor(unit, null));
+    }
+
+    @Test
+    public void targetInRangeSensorUsesLargerAxisGap()
+    {
+        Fraction red = new Fraction("Red", null);
+        TestUnit unit = new TestUnit(0, 0);
+        unit.setFraction(red);
+        unit.setAttackRange(40);
+        TestUnit target = new TestUnit(10, 30);      // по X впритык, по Y зазор 20.
+        target.setFraction(red);
+        unit.setTargetObject(target);
+
+        assertEquals(50, new SensorTargetInRange().CheckSensor(unit, null));
+
+        // Тот же малый зазор по X, но цель далеко по Y — сенсор обнуляется.
+        target.setXY(10, 50);
+        assertEquals(0, new SensorTargetInRange().CheckSensor(unit, null));
+    }
+
+    @Test
+    public void targetInRangeSensorIsZeroForZeroAttackRange()
+    {
+        Fraction red = new Fraction("Red", null);
+        TestUnit unit = new TestUnit(0, 0);
+        unit.setFraction(red);
+        unit.setAttackRange(0);                      // как у жреца: бить нечем.
+        TestUnit target = new TestUnit(0, 0);
+        target.setFraction(red);
+        unit.setTargetObject(target);
+
+        assertEquals(0, new SensorTargetInRange().CheckSensor(unit, null));
+    }
+
+    @Test
+    public void targetInRangeSensorIgnoresNonUnits()
+    {
+        BuildingCore building = new BuildingCore(5, 0);
+
+        assertEquals(0, new SensorTargetInRange().CheckSensor(building, null));
+    }
+
+    // Связка с реальным ударом: сенсор положителен ровно тогда, когда цель достижима
+    // (зазоры по обеим осям меньше радиуса) — то же условие, что в CommandAttackTarget.
+    @Test
+    public void targetInRangeSensorIsPositiveExactlyWhileAttackHits()
+    {
+        Fraction red = new Fraction("Red", null);
+        int[] ranges = {1, 10, 100};
+        for (int attackRange : ranges)
+        {
+            TestUnit unit = new TestUnit(0, 0);
+            unit.setFraction(red);
+            unit.setAttackRange(attackRange);
+            TestUnit target = new TestUnit(0, 0);
+            target.setFraction(red);
+            unit.setTargetObject(target);
+
+            for (int x = 0; x <= attackRange + 5; x++)
+            {
+                target.setXY(x, 0);
+                int value = new SensorTargetInRange().CheckSensor(unit, null);
+                boolean hits = unit.GetGapX(target) < attackRange && unit.GetGapY(target) < attackRange;
+                assertEquals(hits, value > 0, "радиус " + attackRange + ", цель на x=" + x);
+            }
+        }
+    }
 }

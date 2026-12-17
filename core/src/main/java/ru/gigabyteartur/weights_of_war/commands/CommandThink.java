@@ -32,6 +32,7 @@ import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetAllyUnit;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetDirectionX;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetDirectionY;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetDistance;
+import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetInRange;
 import ru.gigabyteartur.weights_of_war.neuro_net.Layer;
 import ru.gigabyteartur.weights_of_war.neuro_net.NeuroNet;
 import ru.gigabyteartur.weights_of_war.neuro_net.Neuron;
@@ -69,7 +70,9 @@ public class CommandThink extends CommandUnit
         this.sensors = sensors;
     }
 
-    // Создаёт базовый набор из 29 сенсоров (для обычных юнитов).
+    // Создаёт базовый набор из 30 сенсоров (для обычных юнитов).
+    // Новый сенсор добавляется в КОНЕЦ списка: входы сети привязаны к сенсорам по индексу,
+    // и вставка в середину сдвинула бы все последующие под выученные веса старых сохранений.
     public static ArrayList<SensorCommon> CreateBaseSensors()
     {
         ArrayList<SensorCommon> sensors = new ArrayList<SensorCommon>();
@@ -115,6 +118,8 @@ public class CommandThink extends CommandUnit
         sensors.add(new SensorTargetDirectionX());
         sensors.add(new SensorTargetDirectionY());
         sensors.add(new SensorTargetDistance());
+        // Цель в радиусе атаки (мягкая шкала): без него сеть не различает «бью» и «иду бить».
+        sensors.add(new SensorTargetInRange());
         return sensors;
     }
 

@@ -153,7 +153,8 @@ public class UnitPriest extends BattleUnitCommon
         }
     }
 
-    // Сенсоры жреца: базовые 26 + 4 направления к раненым союзникам + процент маны.
+    // Сенсоры жреца: базовый набор (BattleUnitCommon.SENSOR_COUNT) + 4 направления к раненым
+    // союзникам + процент маны.
     @Override
     public ArrayList<SensorCommon> CreateSensors()
     {

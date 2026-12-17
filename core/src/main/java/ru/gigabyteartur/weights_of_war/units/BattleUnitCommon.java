@@ -35,7 +35,7 @@ public abstract class BattleUnitCommon extends BattleObject
     public final static int CAPTURE_FIT_BONUS = 100;           // Разовый бонус фитнесса за захват золотой шахты.
     public final static float STUCK_FIT_PER_SECOND = 2f;       // Штраф фитнесса за каждую секунду застревания.
     public final static float DECISION_INTERVAL_SEC = 0.25f;   // Минимальный интервал между решениями юнита, игровых секунд.
-    public final static int SENSOR_COUNT = 29;                 // Число входов сети: размер базового набора сенсоров.
+    public final static int SENSOR_COUNT = 30;                 // Число входов сети: размер базового набора сенсоров.
 
     // Число нейронов слоя памяти: он видит сенсоры текущего кадра и выход
     // прошлого решения, то есть даёт сети состояние между вызовами.

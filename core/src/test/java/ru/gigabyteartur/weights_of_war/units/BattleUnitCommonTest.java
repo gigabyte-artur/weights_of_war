@@ -26,6 +26,10 @@ public class BattleUnitCommonTest
         // молча не доходит до сети (CommandThink читает min(sensors, входной слой)).
         assertEquals(BattleUnitCommon.SENSOR_COUNT, layers.get(0).GetSize());
         assertEquals(CommandThink.CreateBaseSensors().size(), layers.get(0).GetSize());
+        // Новые сенсоры добавляются только в конец базового набора: входы сети привязаны
+        // к сенсорам по индексу, вставка в середину рассогласует их со старыми сохранениями.
+        assertEquals("Цель в радиусе атаки",
+                CommandThink.CreateBaseSensors().get(CommandThink.CreateBaseSensors().size() - 1).GetName());
         assertTrue(layers.get(0).GetIsInput());
         assertFalse(layers.get(0).GetIsOutput());
 
