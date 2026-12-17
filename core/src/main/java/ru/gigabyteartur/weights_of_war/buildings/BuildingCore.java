@@ -38,7 +38,14 @@ public class BuildingCore extends BattleBuildingCommon
     public final static double TOWER_DESTROYED_SKIP_RATE = 0.3;  // Вероятность пропуска генерации юнитов при разрушенной башне.
     public final static int LIMIT_BEST_UNITS = 5;                // Лимит лучших юнитов в пуле.
     public final static int START_GOLD = 1500;               // Стартовое золото ядра.
-    public final static int WAVE_COST = 1000;                // Золото, списываемое за произведённую волну.
+    public final static int WAVE_COST = 1000;                // Базовое золото за произведённую волну; фактическую цену задают ступени ниже.
+    // Балансные ступени цены волны по численности юнитов фракции — см. GameWorld.GetWaveCost.
+    // Разрыв цен держим небольшим: при −50% к базе отстающий выкатывал волну вдвое
+    // дешевле лидерской, и численности фракций расходились сильнее, чем до патча.
+    public final static int WAVE_COST_DISCOUNT_LAST = WAVE_COST * 8 / 10;      // −20% самой малочисленной фракции.
+    public final static int WAVE_COST_DISCOUNT_SECOND_LAST = WAVE_COST * 90 / 100; // −10% второй с конца.
+    public final static int WAVE_COST_PENALTY_SECOND_TOP = WAVE_COST * 5 / 4;    // +25% второй сверху.
+    public final static int WAVE_COST_PENALTY_TOP = WAVE_COST * 3 / 2;           // +50% самой многочисленной фракции.
     public final static float PRODUCTION_COOLDOWN = 10f;     // Минимальный интервал между волнами одного ядра, сек.
     public final static int GOLD_REWARD_UNIT = 50;           // Золото ядру за уничтожение вражеского юнита.
     public final static int GOLD_REWARD_TOWER = 1000;        // Золото ядру за разрушение вражеской башни.
@@ -105,15 +112,18 @@ public class BuildingCore extends BattleBuildingCommon
             productionCooldown = Math.max(0f, productionCooldown - dt);
         }
 
-        // Волна произойдёт, когда накопится WAVE_COST золота и спадёт кулдаун.
+        // Волна произойдёт, когда накопится цена следующей волны и спадёт кулдаун.
+        // Цена динамическая (см. GameWorld.GetWaveCost): лидер по числу юнитов копит
+        // дороже и потому задерживает выпуск, отстающий — дешевле.
         // Золото списывается только за успешный выпуск: если ProduceUnits пропустил
         // волну из-за разрушенной башни (вернул false), золото остаётся нетронутым,
         // но кулдаун взводится — иначе ядро крутило бы бросок пропуска каждый кадр.
-        if (gold >= WAVE_COST && productionCooldown <= 0f)
+        int waveCost = world.GetWaveCost(getFraction());
+        if (gold >= waveCost && productionCooldown <= 0f)
         {
             if (ProduceUnits(world))
             {
-                gold -= WAVE_COST;
+                gold -= waveCost;
             }
             productionCooldown = PRODUCTION_COOLDOWN;
         }

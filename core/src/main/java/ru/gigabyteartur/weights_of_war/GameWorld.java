@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Random;
 
@@ -120,6 +121,8 @@ public class GameWorld {
     private float campSpawnTimer = 0f;                                      // Отсчёт до следующего спавна лагеря, игровые секунды.
     private float nextCampSpawnSeconds = CAMP_SPAWN_MIN_SECONDS;            // Интервал до следующего спавна лагеря.
     private Random campRandom = new Random();                               // Источник случайности для лагерей.
+    private HashMap<Fraction, Integer> waveCosts = new HashMap<Fraction, Integer>();  // Цена волны фракции на текущий тик.
+    private boolean waveCostsValid = false;                                 // false — снимок численностей устарел и пересчитается на запросе.
 
     public GameWorld()
     {
@@ -951,6 +954,10 @@ public class GameWorld {
             }
         }
 
+        // Снимок численностей протухает раз в тик: ядра, обновляемые ниже, должны
+        // играть против одного рейтинга, а не против списка, который меняется на
+        // глазах у того, кто спросил первым.
+        waveCostsValid = false;
         // Цикл по индексу, чтобы здания могли добавлять юнитов прямо во время
         // обновления без ConcurrentModificationException.
         for (int i = 0; i < units.size(); i++)
@@ -1104,6 +1111,132 @@ public class GameWorld {
             }
         }
         return null;
+    }
+
+    // Золото, которое это ядро заплатит за следующую волну: базовая WAVE_COST со
+    // скидкой тем, у кого меньше всех живых юнитов, и штрафом тем, у кого их больше
+    // всех. Ранги берутся по уникальным численностям, поэтому равные фракции занимают
+    // одну ступень и платят одинаково. Ответ — снимок на тик мира (см. Update).
+    public int GetWaveCost(Fraction fraction)
+    {
+        if (fraction == null)
+        {
+            return BuildingCore.WAVE_COST;
+        }
+        if (!waveCostsValid)
+        {
+            RebuildWaveCosts();
+            waveCostsValid = true;
+        }
+        Integer cost = waveCosts.get(fraction);
+        return cost == null ? BuildingCore.WAVE_COST : cost;
+    }
+
+    // Пересчитывает цену волны по всем фракциям, способным произвести волну.
+    private void RebuildWaveCosts()
+    {
+        waveCosts.clear();
+
+        // В ранге только фракции с живым ядром: без ядра волну не выпускать, а её
+        // остаток войска не должен занимать верх таблицы и тянуть живых вниз.
+        ArrayList<Fraction> ranked = new ArrayList<Fraction>();
+        HashMap<Fraction, Integer> unitCounts = new HashMap<Fraction, Integer>();
+        for (PlacedObject object : units)
+        {
+            if (object.IsDead() || !(object instanceof BattleObject))
+            {
+                continue;
+            }
+            Fraction fraction = ((BattleObject) object).getFraction();
+            if (fraction == null)
+            {
+                continue;
+            }
+            // Здания в численность не входят: фракция без юнитов остаётся слабейшей,
+            // даже если у неё целы башня и шахты.
+            if (object instanceof BuildingCore)
+            {
+                if (!ranked.contains(fraction))
+                {
+                    ranked.add(fraction);
+                }
+            }
+            else if (object instanceof BattleUnitCommon)
+            {
+                Integer count = unitCounts.get(fraction);
+                unitCounts.put(fraction, count == null ? 1 : count + 1);
+            }
+        }
+
+        // Ступени — уникальные численности по возрастанию. Фракция на ступени i из k
+        // платит по той стороне, к которой она ближе: снизу скидка, сверху штраф, а
+        // ровно посередине (i == k-1-i) цена не меняется. Отсюда: одна ступень на
+        // всех — патч молчит; три ступени — средняя остаётся базовой.
+        ArrayList<Integer> tiers = new ArrayList<Integer>();
+        for (Fraction fraction : ranked)
+        {
+            int count = PopulationOf(fraction, unitCounts);
+            if (!tiers.contains(count))
+            {
+                tiers.add(count);
+            }
+        }
+        tiers.sort(null);
+
+        for (Fraction fraction : ranked)
+        {
+            int fromBottom = tiers.indexOf(PopulationOf(fraction, unitCounts));
+            int fromTop = tiers.size() - 1 - fromBottom;
+            int cost;
+            if (fromBottom == fromTop)
+            {
+                cost = BuildingCore.WAVE_COST;
+            }
+            else if (fromBottom < fromTop)
+            {
+                cost = WaveDiscountByRankFromBottom(fromBottom);
+            }
+            else
+            {
+                cost = WavePenaltyByRankFromTop(fromTop);
+            }
+            waveCosts.put(fraction, cost);
+        }
+    }
+
+    // Живые юниты фракции; у фракции с живым ядром, но без юнитов, — ноль.
+    private static int PopulationOf(Fraction fraction, HashMap<Fraction, Integer> unitCounts)
+    {
+        Integer count = unitCounts.get(fraction);
+        return count == null ? 0 : count;
+    }
+
+    // Скидка ступени, отсчитанной снизу: 0 → −20%, 1 → −10%, глубже скидок нет.
+    private static int WaveDiscountByRankFromBottom(int rank)
+    {
+        if (rank == 0)
+        {
+            return BuildingCore.WAVE_COST_DISCOUNT_LAST;
+        }
+        if (rank == 1)
+        {
+            return BuildingCore.WAVE_COST_DISCOUNT_SECOND_LAST;
+        }
+        return BuildingCore.WAVE_COST;
+    }
+
+    // Штраф ступени, отсчитанной сверху: 0 → +50%, 1 → +25%, глубже штрафов нет.
+    private static int WavePenaltyByRankFromTop(int rank)
+    {
+        if (rank == 0)
+        {
+            return BuildingCore.WAVE_COST_PENALTY_TOP;
+        }
+        if (rank == 1)
+        {
+            return BuildingCore.WAVE_COST_PENALTY_SECOND_TOP;
+        }
+        return BuildingCore.WAVE_COST;
     }
 
     // Начисляет золото живому ядру фракции. Своего или живого ядра нет — начисления нет:

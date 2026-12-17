@@ -695,10 +695,13 @@ public class CommandPanel
         y = DrawHealthRow(batch, core, x, width, y);
 
         // Цвет золота сразу говорит, хватает ли на следующую волну; кулдаун —
-        // сколько секунд осталось до выпуска («0 c» — волна готова).
+        // сколько секунд осталось до выпуска («0 c» — волна готова). Цена волны
+        // зависит от численности фракции, поэтому она берётся из мира.
         BitmapFont font = GameFonts.body();
-        y = StatRow(batch, font, x, y, width, "Золото", String.valueOf(core.getGold()),
-                core.getGold() >= BuildingCore.WAVE_COST ? UiTheme.VALUE : UiTheme.HP_LOW);
+        int waveCost = world.GetWaveCost(core.getFraction());
+        y = StatRow(batch, font, x, y, width, "Золото",
+                GoldLine(core.getGold(), waveCost),
+                core.getGold() >= waveCost ? UiTheme.VALUE : UiTheme.HP_LOW);
         y = StatRow(batch, font, x, y, width, "Кулдаун", Seconds(core.getProductionCooldown()), UiTheme.LABEL);
 
         UiWidgets.divider(batch, x, y + 10f, width);
@@ -1026,6 +1029,14 @@ public class CommandPanel
             return object.getFraction().getName();
         }
         return NO_FACTION;
+    }
+
+    // Строка золота ядра: накопленное и цена следующей волны — «1500 / 2000». Цена
+    // приезжает из мира, а не из константы: лидеру нужен двойной порог, и без него
+    // строка обещала бы волну там, где ядро ещё копил бы.
+    public static String GoldLine(int gold, int waveCost)
+    {
+        return gold + " / " + waveCost;
     }
 
     // Возвращает название выполняемого действия юнита или «—», если команд нет.

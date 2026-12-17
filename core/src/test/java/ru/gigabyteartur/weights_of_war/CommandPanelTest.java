@@ -10,7 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * Командная панель: кроме строки «Фракция» она показывает и имя команды (Team),
  * за которую фракция играет. Проверяется ровно тот текст, который панель рисует
- * (CommandPanel.FractionLine / CommandPanel.TeamLine / CommandPanel.FactionLabel);
+ * (CommandPanel.FractionLine / CommandPanel.TeamLine / CommandPanel.FactionLabel /
+ * CommandPanel.GoldLine);
  * сама отрисовка в тестах не поднимается — BitmapFont и SpriteBatch требуют GL-контекста.
  */
 public class CommandPanelTest extends HeadlessGdxTest
@@ -68,6 +69,15 @@ public class CommandPanelTest extends HeadlessGdxTest
 
         assertEquals("Фракция: Нет", CommandPanel.FractionLine(unit));
         assertEquals("Команда: нет", CommandPanel.TeamLine(unit));
+    }
+
+    // Строка золота ядра называет и цену следующей волны: цена динамическая, и без
+    // неё панель врёт лидеру, которому на волну нужно 2000, а не базовая тысяча.
+    @Test
+    public void goldLineShowsAccumulatedAndWaveCost()
+    {
+        assertEquals("1500 / 2000", CommandPanel.GoldLine(1500, 2000));
+        assertEquals("500 / 500", CommandPanel.GoldLine(500, 500));
     }
 
     // Название команды стоит в скобках рядом с названием фракции: это та подпись,
