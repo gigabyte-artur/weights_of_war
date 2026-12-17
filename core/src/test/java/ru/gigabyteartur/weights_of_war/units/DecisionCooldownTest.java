@@ -303,6 +303,42 @@ public class DecisionCooldownTest
         assertFalse(unit.hasActiveOrder(), "без цели атака не держится");
     }
 
+    // Цель сменила сторону — например, её объект-труп переиспользовал ядро союзников.
+    // Приказ атаки обязан прерваться: бить имеет смысл, пока цель — враг. Лояльность
+    // перепроверяется каждый тик, как и видимость цели.
+    @Test
+    public void attackCommandInterruptsWhenTargetBecomesAlly()
+    {
+        TestUnit unit = new TestUnit(0, 0);
+        unit.setFraction(new ru.gigabyteartur.weights_of_war.Fraction("Red", null));
+        unit.setSightRange(1000);
+        unit.setAttackRange(200);
+        unit.setDamage(100);
+
+        TestUnit enemy = new TestUnit(30, 0);
+        enemy.setFraction(new ru.gigabyteartur.weights_of_war.Fraction("Blue", null));
+
+        GameWorld world = new GameWorld();
+        world.setGameSpeed(1f);
+        world.AddUnit(unit);
+        world.AddUnit(enemy);
+        world.UpdateFogOfWar();
+
+        CommandAttackTarget command = new CommandAttackTarget(enemy);
+
+        // Цель — враг в радиусе: приказ продолжается, удар засчитывается.
+        assertFalse(command.Execute(unit, world));
+        int healthWhileEnemy = enemy.getHealth();
+        assertTrue(healthWhileEnemy < enemy.getMaxHealth(), "пока цель враг, атака должна бить");
+
+        // Цель сменила сторону (труп переиспользован ядром союзников).
+        enemy.setFraction(unit.getFraction());
+        world.UpdateFogOfWar();
+
+        assertTrue(command.Execute(unit, world), "приказ обязан прерваться, когда цель перестала быть врагом");
+        assertEquals(healthWhileEnemy, enemy.getHealth(), "по союзнику урон начисляться не должен");
+    }
+
     @Test
     public void escapeMoveIsNotAnOrder()
     {

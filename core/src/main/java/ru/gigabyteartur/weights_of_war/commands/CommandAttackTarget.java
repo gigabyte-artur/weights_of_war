@@ -53,9 +53,13 @@ public class CommandAttackTarget extends CommandUnit
     @Override
     public boolean Execute(BattleUnitCommon unit, GameWorld world)
     {
-        // Если цели нет, у неё не осталось здоровья, или она скрылась за туманом войны —
-        // команда прерывается.
-        if (target == null || target.getHealth() <= 0 || !world.IsVisible(unit.getFraction(), target))
+        // Если цели нет, у неё не осталось здоровья, она скрылась за туманом войны
+        // или перестала быть врагом — команда прерывается. Смену стороны даёт
+        // переиспользование: труп мёртвого юнита ядро союзников может превратить
+        // в своего нового юнита, а приказ живёт дольше цели. Лояльность поэтому
+        // перепроверяется каждый тик — как и видимость.
+        if (target == null || target.getHealth() <= 0 || !world.IsVisible(unit.getFraction(), target)
+                || !unit.IsEnemy(target))
         {
             return true;
         }
