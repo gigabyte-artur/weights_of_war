@@ -282,14 +282,16 @@ public class CommandPanel
         UiWidgets.divider(batch, x, y - GameFonts.heightOf(font) - 5f, right - x);
     }
 
-    // Одна строка сводки: значок и имя фракции, затем значения по правым краям колонок.
+    // Одна строка сводки: значок и имя фракции с названием команды в скобках, затем
+    // значения по правым краям колонок.
     private void drawStanding(SpriteBatch batch, BitmapFont font, Standing standing, float x, float right, float y)
     {
         float centerY = y - GameFonts.heightOf(font) * 0.32f;
 
         UiWidgets.factionDot(batch, x + 5f, centerY, 8f, standing.faction.getColor());
         font.setColor(standing.coreAlive ? UiTheme.TITLE : UiTheme.HP_LOW);
-        font.draw(batch, UiWidgets.fitText(font, standing.faction.getName(), STANDING_NAME), x + STANDING_NAME_INDENT, y);
+        String name = standing.faction.getName() + TeamSuffix(standing.faction);
+        font.draw(batch, UiWidgets.fitText(font, name, STANDING_NAME), x + STANDING_NAME_INDENT, y);
         font.setColor(Color.WHITE);
 
         drawValue(batch, font, String.valueOf(standing.fit),
@@ -558,7 +560,7 @@ public class CommandPanel
         return y - STAT_ROW;
     }
 
-    // Заголовок карточки: имя объекта и строка команды с значком фракции под ним.
+    // Заголовок карточки: имя объекта; ниже — фракция с названием команды в скобках.
     // Возвращает Y следующей строки.
     private float DrawHeader(SpriteBatch batch, BattleObject object, float x, float right, float width)
     {
@@ -567,31 +569,40 @@ public class CommandPanel
         float top = infoRect.y + infoRect.height - 24f;
         String name = ClassName(object);
 
-        // Значок фракции живёт на строке команды, поэтому заголовок занимает всю
-        // ширину. Длинное имя («Сторожевая башня») в заголовочный кегль не влезает,
+        // Значок фракции живёт на строке под заголовком, поэтому заголовок занимает
+        // всю ширину. Длинное имя («Сторожевая башня») в заголовочный кегль не влезает,
         // а многоточие в названии читается как обрезанный баг — отступаем на основной.
         BitmapFont head = GameFonts.widthOf(title, name) <= width ? title : GameFonts.body();
-
-        String factionName = FractionName(object);
 
         head.setColor(UiTheme.TITLE);
         head.draw(batch, UiWidgets.fitText(head, name, width), x, top);
         head.setColor(Color.WHITE);
 
         float subY = top - GameFonts.heightOf(head) - 4f;
-        if (object.getFraction() != null && !TeamLine(object).contains(factionName))
+        // Команда стоит в скобках рядом с названием фракции, поэтому вторая строка
+        // нужна только тогда, когда команды нет: по пустому месту нельзя отличить
+        // «команды нет» от «панель её не показывает».
+        if (object.getFraction() != null)
         {
             Color color = object.getFraction().getColor();
-            float textX = right - GameFonts.widthOf(small, factionName);
+            String label = FactionLabel(object);
+            if (GameFonts.widthOf(small, label) > width - 18f)
+            {
+                label = UiWidgets.fitText(small, label, width - 18f);
+            }
+            float textX = right - GameFonts.widthOf(small, label);
             UiWidgets.factionDot(batch, textX - 8f, subY - GameFonts.heightOf(small) * 0.32f, 9f, color);
             small.setColor(color);
-            small.draw(batch, factionName, textX, subY);
+            small.draw(batch, label, textX, subY);
             small.setColor(Color.WHITE);
         }
 
-        small.setColor(UiTheme.LABEL);
-        small.draw(batch, TeamLine(object), x, subY);
-        small.setColor(Color.WHITE);
+        if (object.getFraction() == null || object.getFraction().getTeamName() == null)
+        {
+            small.setColor(UiTheme.LABEL);
+            small.draw(batch, TeamLine(object), x, subY);
+            small.setColor(Color.WHITE);
+        }
         return subY - GameFonts.heightOf(small) - 10f;
     }
 
@@ -978,6 +989,27 @@ public class CommandPanel
     public static String FractionLine(BattleObject object)
     {
         return "Фракция: " + FractionName(object);
+    }
+
+    // Название команды в скобках рядом с названием фракции. Пустая строка, когда
+    // команды нет (об этом говорит строка «Команда: нет») или когда команда названа
+    // как фракция: повторять одно и то же слово дважды смысла нет.
+    public static String TeamSuffix(Fraction fraction)
+    {
+        if (fraction == null || fraction.getTeamName() == null)
+        {
+            return "";
+        }
+        String teamName = fraction.getTeamName();
+        return teamName.equals(fraction.getName()) ? "" : " (" + teamName + ")";
+    }
+
+    // Подпись фракции с командой в скобках — тот текст, который панель рисует в
+    // заголовке карточки и в строке сводки. Возвращается целиком, чтобы формат
+    // можно было проверить тестом без запуска отрисовки.
+    public static String FactionLabel(BattleObject object)
+    {
+        return FractionName(object) + TeamSuffix(object.getFraction());
     }
 
     // Имя фракции объекта или «Нет», если фракция отсутствует (строка цели тоже).

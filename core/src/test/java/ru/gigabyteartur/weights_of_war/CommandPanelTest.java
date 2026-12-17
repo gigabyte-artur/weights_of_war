@@ -10,8 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 /**
  * Командная панель: кроме строки «Фракция» она показывает и имя команды (Team),
  * за которую фракция играет. Проверяется ровно тот текст, который панель рисует
- * (CommandPanel.FractionLine / CommandPanel.TeamLine); сама отрисовка в тестах не
- * поднимается — BitmapFont и SpriteBatch требуют GL-контекста.
+ * (CommandPanel.FractionLine / CommandPanel.TeamLine / CommandPanel.FactionLabel);
+ * сама отрисовка в тестах не поднимается — BitmapFont и SpriteBatch требуют GL-контекста.
  */
 public class CommandPanelTest extends HeadlessGdxTest
 {
@@ -68,6 +68,24 @@ public class CommandPanelTest extends HeadlessGdxTest
 
         assertEquals("Фракция: Нет", CommandPanel.FractionLine(unit));
         assertEquals("Команда: нет", CommandPanel.TeamLine(unit));
+    }
+
+    // Название команды стоит в скобках рядом с названием фракции: это та подпись,
+    // которую панель рисует в заголовке карточки и в строке сводки по фракциям.
+    @Test
+    public void factionLabelPutsTeamNameInParentheses()
+    {
+        assertEquals("Red (A)", CommandPanel.FactionLabel(UnitOf("Red", Color.RED, new Team("A"))));
+        assertEquals("Cyan (B)", CommandPanel.FactionLabel(UnitOf("Cyan", Color.CYAN, new Team("B"))));
+    }
+
+    // Команда, названная как фракция, в скобках не повторяется, а без команды скобок
+    // нет вовсе — об отсутствии команды говорит отдельная строка «Команда: нет».
+    @Test
+    public void factionLabelSkipsRepeatedOrMissingTeam()
+    {
+        assertEquals("Green", CommandPanel.FactionLabel(UnitOf("Green", Color.FOREST, new Team("Green"))));
+        assertEquals("Red", CommandPanel.FactionLabel(UnitOf("Red", Color.RED, null)));
     }
 
     // Каждая фракция боевой раскладки берётся из данных мира (TEAM_CORE_SPECS), а не
