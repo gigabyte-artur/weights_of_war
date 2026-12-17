@@ -18,12 +18,24 @@ import java.time.format.DateTimeFormatter;
 // Поддерживает пакетный запуск N игр с переносом прогресса (лучшие сети сохраняются между играми).
 public class HeadlessGame extends ApplicationAdapter
 {
-    public final static float HEADLESS_GAME_SPEED = 1000f;         // Скорость игры в headless-режиме.
+    // Скорость игры в headless-режиме. Вместе с HEADLESS_DELTA_TIME задаёт шаг тика:
+    // 60 * (1/60) = 1 игровая секунда за тик.
+    // 1000x здесь недопустим: тик стал бы 16,7 игровых секунд. Шаг движения
+    // (speed * dt * gameSpeed) — 1500-2170 px против дистанции атаки 100 px, а один
+    // неудачный ход добавляет к stuck сразу 16,7 при пороге STUCK_THRESHOLD = 4, то есть
+    // приказ сбрасывается каждый тик. Юниты не сходились на дистанцию удара, драк не
+    // было, фиты не росли: 120 поколений кряду с нулевым результатом. На 1 с/тик
+    // обучение подтверждено тремя прогонами подряд (сумма фитов ядер 4213/5178/4461).
+    public final static float HEADLESS_GAME_SPEED = 60f;
     public final static int HEADLESS_SCREEN_WIDTH = 1280;          // Ширина виртуального экрана.
     public final static int HEADLESS_SCREEN_HEIGHT = 720;          // Высота виртуального экрана.
     public final static float HEADLESS_DELTA_TIME = 1f / 60f;      // Фиксированный шаг кадра, сек.
     public final static int DEFAULT_GAMES_COUNT = 1;               // Число игр по умолчанию.
     public final static int MAX_GENERATIONS = 3000;                // Лимит поколений на партию в headless-режиме.
+    // Тиков за один render(). Цикл HeadlessApplication спит по updatesPerSecond = 60,
+    // поэтому один тик на кадр не даёт обогнать реальное время; ускорение набирается
+    // числом тиков, а не их размером — иначе ломается granularity выше.
+    public final static int TICKS_PER_RENDER = 8;
 
     private final int gamesToRun;       // Сколько игр сыграть подряд.
     private int gamesFinished = 0;      // Сколько игр уже завершено.
@@ -69,7 +81,14 @@ public class HeadlessGame extends ApplicationAdapter
         {
             return;
         }
-        world.Update();
+        for (int tick = 0; tick < TICKS_PER_RENDER; tick++)
+        {
+            world.Update();
+            if (world.IsGameOver())
+            {
+                break;
+            }
+        }
         if (world.IsGameOver())
         {
             FinishGame();
