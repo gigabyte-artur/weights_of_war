@@ -23,6 +23,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
+import java.util.Random;
 
 // Игровой мир: хранит и обновляет все размещённые объекты.
 public class GameWorld {
@@ -36,6 +37,15 @@ public class GameWorld {
     public final static int MAP_HEIGHT = 4000;                              // Высота игрового мира (поле боя), мировые единицы.
     public final static float FOG_UPDATE_INTERVAL = 0.1f;                   // Период обновления тумана войны, сек.
     public final static float NEURO_LOG_INTERVAL = 10f;                     // Период логирования нейросети, сек.
+    // Минимальное расстояние между центрами ядер при случайной раскладке, px.
+    public final static int MIN_CORE_DISTANCE = 400;
+    // Максимальное расстояние от центра башни до центра своего ядра, px: башня
+    // должна защищать ядро, а не стоять в стороне.
+    public final static int MAX_TOWER_CORE_DISTANCE = 500;
+    // Число попыток найти точку, удовлетворяющую MIN_CORE_DISTANCE; дальше — прежняя позиция из CoreSpec.
+    private final static int MAX_CORE_PLACEMENT_ATTEMPTS = 200;
+    // Радиус, на котором башня не может стоять рядом с чужим зданием, px (радиус атаки башни).
+    private final static int TOWER_BUILDING_CLEARANCE = BuildingTower.ATTACK_RANGE;
     // Фракция, все юниты которой играют по вписанной стратегии, а не учатся.
     // Сравнение «обучение против простых правил» требует, чтобы в обычном прогоне
     // одна из четырёх фракций играла по правилам, а три продолжали учиться.
@@ -179,12 +189,26 @@ public class GameWorld {
     }
 
     // Инициализация мира с 9 ядрами и 3 командами (механизм команд).
+    // Ядра расставляются случайно: сети не должны запоминать направление от игре к игре.
     public void InitTeams()
     {
-        InitWorld(TEAM_CORE_SPECS);
+        InitTeams(true, new Random());
     }
 
+    // То же, с выбором источника случайности: randomCores=false — прежняя фиксированная
+    // раскладка из CoreSpec, random — зерно для воспроизводимой раскладки (тесты).
+    public void InitTeams(boolean randomCores, Random random)
+    {
+        InitWorld(TEAM_CORE_SPECS, randomCores, random);
+    }
+
+    // Инициализация мира из четырёх фракций без команд (старое поведение, фиксированные углы).
     private void InitWorld(List<CoreSpec> specs)
+    {
+        InitWorld(specs, false, null);
+    }
+
+    private void InitWorld(List<CoreSpec> specs, boolean randomCores, Random random)
     {
         // Границы мира: поле битвы — фиксированная карта MAP_WIDTH x MAP_HEIGHT, не привязанная к экрану.
         worldLeft = 0;
@@ -195,19 +219,32 @@ public class GameWorld {
         setGameSpeed(2);
 
         ArrayList<BuildingCore> cores = new ArrayList<BuildingCore>();
+        ArrayList<BuildingCore> placedCores = new ArrayList<BuildingCore>();
         for (CoreSpec spec : specs)
         {
             Fraction fraction = new Fraction(spec.name, spec.color, spec.team);
             BuildingCore core = new BuildingCore(CoreX(spec.xFrac), CoreY(spec.yFrac));
+            if (randomCores)
+            {
+                RandomizeCorePosition(core, placedCores, random);
+            }
             core.setFraction(fraction);
             core.setScripted(spec.name.equals(SCRIPTED_FRACTION_NAME));
             units.add(core);
             cores.add(core);
+            placedCores.add(core);
         }
         // Сторожевые башни: по одной на фракцию, по диагонали от ядра в сторону центра карты.
+        // Ядра уже на месте, поэтому башня обязана避开 их радиус атаки — иначе она
+        // окажется в радиусе чужого ядра и начнёт бить по нему до первого контакта.
         for (BuildingCore core : cores)
         {
-            PlaceTower(core, core.getFraction());
+            BuildingTower tower = PlaceTower(core, core.getFraction());
+            if (randomCores)
+            {
+                RandomizeTowerPosition(tower, core, random);
+            }
+            units.add(tower);
         }
         // Загружаем сохранённые нейросети (если есть) во все ядра.
         LoadSavedNeuroNets();
@@ -227,8 +264,48 @@ public class GameWorld {
         return (int) Math.round(frac * (MAP_HEIGHT - BuildingCore.DEFAULT_HEIGHT));
     }
 
+    // Ставит ядро в случайную точку карты, не ближе MIN_CORE_DISTANCE к центру каждого
+    // уже размещённого ядра. Центр всегда отстоит от краёв как минимум на половину размера
+    // ядра, поэтому левый верхний угол гарантированно внутри мира. Если все попытки
+    // исчерпаны, ядро остаётся на позиции из CoreSpec.
+    private void RandomizeCorePosition(BuildingCore core, List<BuildingCore> placedCores, Random random)
+    {
+        int halfWidth = core.getWidth() / 2;
+        int halfHeight = core.getHeight() / 2;
+        int minX = worldLeft + halfWidth;
+        int maxX = worldRight - halfWidth;
+        int minY = worldBottom + halfHeight;
+        int maxY = worldTop - halfHeight;
+
+        for (int attempt = 0; attempt < MAX_CORE_PLACEMENT_ATTEMPTS; attempt++)
+        {
+            int centerX = minX + random.nextInt(maxX - minX + 1);
+            int centerY = minY + random.nextInt(maxY - minY + 1);
+            if (IsFarEnoughFromCores(centerX, centerY, placedCores))
+            {
+                core.setXY(centerX - halfWidth, centerY - halfHeight);
+                return;
+            }
+        }
+    }
+
+    private boolean IsFarEnoughFromCores(int centerX, int centerY, List<BuildingCore> placed)
+    {
+        int minDistanceSquared = MIN_CORE_DISTANCE * MIN_CORE_DISTANCE;
+        for (BuildingCore other : placed)
+        {
+            int dx = centerX - (other.getX() + other.getWidth() / 2);
+            int dy = centerY - (other.getY() + other.getHeight() / 2);
+            if (dx * dx + dy * dy < minDistanceSquared)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // Размещает сторожевую башню фракции по диагонали от ядра в сторону центра карты.
-    private void PlaceTower(BuildingCore core, Fraction fraction)
+    private BuildingTower PlaceTower(BuildingCore core, Fraction fraction)
     {
         int centerX = (worldLeft + worldRight) / 2;
         int centerY = (worldBottom + worldTop) / 2;
@@ -245,7 +322,65 @@ public class GameWorld {
 
         BuildingTower tower = new BuildingTower(towerX, towerY);
         tower.setFraction(fraction);
-        units.add(tower);
+        return tower;
+    }
+
+    // Ставит башню в круг радиуса MAX_TOWER_CORE_DISTANCE вокруг своего ядра, не ближе
+    // TOWER_BUILDING_CLEARANCE к чужим зданиям. Если попыток не хватило, башня остаётся
+    // на диагональной позиции от ядра.
+    private void RandomizeTowerPosition(BuildingTower tower, BuildingCore core, Random random)
+    {
+        int halfWidth = tower.getWidth() / 2;
+        int halfHeight = tower.getHeight() / 2;
+        int coreCenterX = core.getX() + core.getWidth() / 2;
+        int coreCenterY = core.getY() + core.getHeight() / 2;
+
+        for (int attempt = 0; attempt < MAX_CORE_PLACEMENT_ATTEMPTS; attempt++)
+        {
+            // Случайная точка в круге радиуса MAX_TOWER_CORE_DISTANCE вокруг ядра.
+            double angle = random.nextDouble() * 2.0 * Math.PI;
+            double radius = MAX_TOWER_CORE_DISTANCE * Math.sqrt(random.nextDouble());
+            int centerX = coreCenterX + (int) Math.round(radius * Math.cos(angle));
+            int centerY = coreCenterY + (int) Math.round(radius * Math.sin(angle));
+
+            // Центр должен оставаться внутри мира.
+            if (centerX - halfWidth < worldLeft || centerX + halfWidth > worldRight
+                    || centerY - halfHeight < worldBottom || centerY + halfHeight > worldTop)
+            {
+                continue;
+            }
+            if (IsBuildingClearanceKept(tower, centerX, centerY))
+            {
+                tower.setXY(centerX - halfWidth, centerY - halfHeight);
+                return;
+            }
+        }
+    }
+
+    // Центр башни не ближе TOWER_BUILDING_CLEARANCE к центру чужого здания (ядра или башни).
+    private boolean IsBuildingClearanceKept(BuildingTower tower, int centerX, int centerY)
+    {
+        int clearanceSquared = TOWER_BUILDING_CLEARANCE * TOWER_BUILDING_CLEARANCE;
+        for (PlacedObject object : units)
+        {
+            if (!(object instanceof BattleBuildingCommon) || object == tower || object.IsDead())
+            {
+                continue;
+            }
+            BattleBuildingCommon building = (BattleBuildingCommon) object;
+            if (tower.getFraction() == null || building.getFraction() == null
+                    || !tower.IsEnemy(building))
+            {
+                continue;
+            }
+            int dx = centerX - (building.getX() + building.getWidth() / 2);
+            int dy = centerY - (building.getY() + building.getHeight() / 2);
+            if (dx * dx + dy * dy < clearanceSquared)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Каталог сохранений, подменённый тестом (null — обычный ~/.WeightsOfWar/saves).

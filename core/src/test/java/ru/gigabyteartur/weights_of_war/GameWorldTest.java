@@ -3,6 +3,7 @@ package ru.gigabyteartur.weights_of_war;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.brains.ScriptedBrain;
 import ru.gigabyteartur.weights_of_war.commands.CommandHealNearestWounded;
 import ru.gigabyteartur.weights_of_war.testutil.TestBuilding;
@@ -11,6 +12,7 @@ import ru.gigabyteartur.weights_of_war.units.UnitPriest;
 import ru.gigabyteartur.weights_of_war.units.UnitSwordman;
 
 import java.util.ArrayList;
+import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -428,6 +430,107 @@ public class GameWorldTest extends HeadlessGdxTest
             }
         }
         assertEquals(4, coreCount);
+    }
+
+    @Test
+    public void randomTeamLayoutKeepsCoresInBoundsAndAtLeastMinDistanceApart()
+    {
+        GameWorld randomWorld = new GameWorld();
+        randomWorld.InitTeams(true, new java.util.Random(42));
+
+        ArrayList<BuildingCore> cores = aliveCores(randomWorld);
+        assertEquals(GameWorld.TEAM_CORE_SPECS.size(), cores.size());
+        for (BuildingCore core : cores)
+        {
+            assertTrue(core.getX() >= 0 && core.getY() >= 0);
+            assertTrue(core.getX() + core.getWidth() <= GameWorld.MAP_WIDTH);
+            assertTrue(core.getY() + core.getHeight() <= GameWorld.MAP_HEIGHT);
+        }
+        for (int i = 0; i < cores.size(); i++)
+        {
+            for (int j = i + 1; j < cores.size(); j++)
+            {
+                assertTrue(CenterDistance(cores.get(i), cores.get(j)) >= GameWorld.MIN_CORE_DISTANCE,
+                        "ядра " + cores.get(i).getFraction().getName() + " и " + cores.get(j).getFraction().getName()
+                                + " ближе " + GameWorld.MIN_CORE_DISTANCE + " px");
+            }
+        }
+    }
+
+    @Test
+    public void randomTeamLayoutIsDeterministicForSameSeedAndDiffersOtherwise()
+    {
+        GameWorld first = new GameWorld();
+        first.InitTeams(true, new java.util.Random(7));
+        GameWorld second = new GameWorld();
+        second.InitTeams(true, new java.util.Random(7));
+        GameWorld third = new GameWorld();
+        third.InitTeams(true, new java.util.Random(8));
+
+        assertEquals(CenterPoints(first), CenterPoints(second), "одно зерно — одна раскладка");
+        assertNotEquals(CenterPoints(first), CenterPoints(third), "разные зерно — разные раскладки");
+    }
+
+    @Test
+    public void randomTeamLayoutPlacesOneTowerPerCoreInsideWorld()
+    {
+        GameWorld randomWorld = new GameWorld();
+        randomWorld.InitTeams(true, new java.util.Random(3));
+
+        ArrayList<BuildingTower> towers = new ArrayList<BuildingTower>();
+        for (PlacedObject object : randomWorld.GetUnits())
+        {
+            if (object instanceof BuildingTower)
+            {
+                towers.add((BuildingTower) object);
+                assertTrue(object.getX() >= 0 && object.getY() >= 0);
+                assertTrue(object.getX() + object.getWidth() <= GameWorld.MAP_WIDTH);
+                assertTrue(object.getY() + object.getHeight() <= GameWorld.MAP_HEIGHT);
+            }
+        }
+        assertEquals(aliveCores(randomWorld).size(), towers.size());
+    }
+
+    @Test
+    public void defaultInitTeamsRandomizesLayoutBetweenWorlds()
+    {
+        GameWorld a = new GameWorld();
+        a.InitTeams();
+        GameWorld b = new GameWorld();
+        b.InitTeams();
+
+        assertNotEquals(CenterPoints(a), CenterPoints(b), "два старта мира — две разные раскладки ядер");
+    }
+
+    private ArrayList<BuildingCore> aliveCores(GameWorld world)
+    {
+        ArrayList<BuildingCore> cores = new ArrayList<BuildingCore>();
+        for (PlacedObject object : world.GetUnits())
+        {
+            if (object instanceof BuildingCore && !object.IsDead())
+            {
+                cores.add((BuildingCore) object);
+            }
+        }
+        return cores;
+    }
+
+    private ArrayList<String> CenterPoints(GameWorld world)
+    {
+        ArrayList<String> points = new ArrayList<String>();
+        for (BuildingCore core : aliveCores(world))
+        {
+            points.add((core.getX() + core.getWidth() / 2) + ":" + (core.getY() + core.getHeight() / 2));
+        }
+        Collections.sort(points);
+        return points;
+    }
+
+    private float CenterDistance(BuildingCore a, BuildingCore b)
+    {
+        float dx = (a.getX() + a.getWidth() / 2f) - (b.getX() + b.getWidth() / 2f);
+        float dy = (a.getY() + a.getHeight() / 2f) - (b.getY() + b.getHeight() / 2f);
+        return (float) Math.sqrt(dx * dx + dy * dy);
     }
 
     @Test
