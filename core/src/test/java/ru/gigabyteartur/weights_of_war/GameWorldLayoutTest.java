@@ -3,6 +3,7 @@ package ru.gigabyteartur.weights_of_war;
 import org.junit.jupiter.api.Test;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.units.UnitSwordman;
 
@@ -82,6 +83,76 @@ public class GameWorldLayoutTest extends HeadlessGdxTest
         }
     }
 
+    // Золотые шахты: три штуки, все нейтральные, целиком в мире и не ближе
+    // GOLD_MINE_BUILDING_DISTANCE между центрами к ЛЮБОМУ зданию — своему или чужому.
+    @Test
+    public void goldMinesStandNeutralAndClearOfEveryBuilding()
+    {
+        for (int seed = 0; seed < 200; seed++)
+        {
+            GameWorld world = new GameWorld();
+            world.InitTeams(true, new java.util.Random(seed));
+
+            int mineCount = 0;
+            for (PlacedObject object : world.GetUnits())
+            {
+                if (!(object instanceof BuildingGoldMine))
+                {
+                    continue;
+                }
+                BuildingGoldMine mine = (BuildingGoldMine) object;
+                mineCount++;
+                assertEquals(GameWorld.NEUTRAL_FRACTION, mine.getFraction(),
+                        "seed " + seed + ": шахта ставится нейтральной");
+                assertTrue(mine.getX() >= world.getWorldLeft() && mine.getY() >= world.getWorldBottom()
+                                && mine.getX() + mine.getWidth() <= world.getWorldRight()
+                                && mine.getY() + mine.getHeight() <= world.getWorldTop(),
+                        "seed " + seed + ": шахта выходит за границы мира");
+
+                for (PlacedObject other : world.GetUnits())
+                {
+                    if (!(other instanceof BattleBuildingCommon) || other == mine)
+                    {
+                        continue;
+                    }
+                    BattleBuildingCommon building = (BattleBuildingCommon) other;
+                    float centerDistance = CenterDistance(mine, building);
+                    assertTrue(centerDistance >= GameWorld.GOLD_MINE_BUILDING_DISTANCE,
+                            "seed " + seed + ": шахта ближе " + GameWorld.GOLD_MINE_BUILDING_DISTANCE
+                                    + " px к зданию " + building.GetClassName() + " (" + centerDistance + " px)");
+                }
+            }
+            assertEquals(GameWorld.GOLD_MINE_COUNT, mineCount, "seed " + seed + ": шахт в мире");
+        }
+    }
+
+    // Прежний мир из четырёх фракций (Init) получает шахты на тех же правах.
+    @Test
+    public void legacyWorldAlsoHasGoldMines()
+    {
+        GameWorld world = new GameWorld();
+        world.Init();
+
+        int mineCount = 0;
+        for (PlacedObject object : world.GetUnits())
+        {
+            if (object instanceof BuildingGoldMine)
+            {
+                mineCount++;
+            }
+        }
+        assertEquals(GameWorld.GOLD_MINE_COUNT, mineCount);
+    }
+
+    // Расстояние между центрами зданий: GetDistance считает по левым верхним углам
+    // и занижает результат для зданий разных размеров.
+    private float CenterDistance(PlacedObject a, PlacedObject b)
+    {
+        float dx = (a.getX() + a.getWidth() / 2f) - (b.getX() + b.getWidth() / 2f);
+        float dy = (a.getY() + a.getHeight() / 2f) - (b.getY() + b.getHeight() / 2f);
+        return (float) Math.sqrt(dx * dx + dy * dy);
+    }
+
     private BuildingCore findCoreOf(GameWorld world, Fraction fraction)
     {
         for (PlacedObject object : world.GetUnits())
@@ -136,8 +207,10 @@ public class GameWorldLayoutTest extends HeadlessGdxTest
                 && a.getY() + a.getHeight() > b.getY();
     }
 
-    // Соседи по команде (Blue и Yellow — обе команда A) не враги: их башня не считает
-    // целью. Это не баг, а поведение команд; тест фиксирует его, чтобы «врагов нет»
+    // Соседи по команде не враги: башня не считает цель союзника целью. Команда берётся
+    // у ядра боевой раскладки, а не пишется руками — в раскладке у каждой фракции своя
+    // команда, и любое выдуманное имя команды стало бы союзником по ошибке чужой башне.
+    // Это не баг, а поведение команд; тест фиксирует его, чтобы «врагов нет»
     // рядом с союзником не путали с пропуском врага.
     @Test
     public void towerIgnoresAlliesOfTheSameTeam()
@@ -147,7 +220,7 @@ public class GameWorldLayoutTest extends HeadlessGdxTest
 
         BuildingTower tower = findTower(world, "Blue");
         UnitSwordman ally = new UnitSwordman(tower.getX(), tower.getY());
-        ally.setFraction(new Fraction("Yellow", null, new Team("A")));
+        ally.setFraction(new Fraction("Yellow", null, tower.getFraction().getTeam()));
         world.AddUnit(ally);
 
         assertFalse(tower.IsEnemy(ally), "фракции одной команды не враги");

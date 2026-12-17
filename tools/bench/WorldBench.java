@@ -93,7 +93,7 @@ public class WorldBench
         Gdx.gl = gl();
         Gdx.gl20 = Gdx.gl;
 
-        for (String texture : new String[]{"core.png", "tower.png", "swordman.png", "archer.png",
+        for (String texture : new String[]{"core.png", "tower.png", "goldmine.png", "swordman.png", "archer.png",
                                            "shieldman.png", "priest.png", "scout.png"})
         {
             TextureCache.PutTexture(texture, new Texture(1, 1, Pixmap.Format.RGBA8888));

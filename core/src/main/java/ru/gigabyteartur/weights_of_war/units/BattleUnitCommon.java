@@ -32,6 +32,7 @@ public abstract class BattleUnitCommon extends BattleObject
     public final static float ATTACKED_DECAY_PER_SECOND = 30f;  // Скорость затухания сигнала «под атакой», ед./сек.
     public final static float CRITICAL_HEALTH_FRACTION = 0.2f;  // Порог критического здоровья (менее 20% от максимума).
     public final static int KILL_FIT_BONUS = 100;              // Разовый бонус фитнесса за уничтожение вражеского юнита.
+    public final static int CAPTURE_FIT_BONUS = 100;           // Разовый бонус фитнесса за захват золотой шахты.
     public final static float STUCK_FIT_PER_SECOND = 2f;       // Штраф фитнесса за каждую секунду застревания.
     public final static float DECISION_INTERVAL_SEC = 0.25f;   // Минимальный интервал между решениями юнита, игровых секунд.
     public final static int SENSOR_COUNT = 29;                 // Число входов сети: размер базового набора сенсоров.
@@ -57,6 +58,7 @@ public abstract class BattleUnitCommon extends BattleObject
         BLOCKED_ENEMY_DAMAGE,   // заблокированный урон от врага.
         HEALED_ALLIES,          // вылеченные союзники (жрец).
         KILLED_ENEMY_UNIT,      // уничтожение вражеского юнита.
+        CAPTURED_BUILDING,      // захват золотой шахты (здание не разрушено, а сменило владельца).
         SCOUTING,               // разведка (разведчик).
         STUCK_PENALTY           // штраф за застревание (свой у каждого типа юнитов).
     };
@@ -732,6 +734,25 @@ public abstract class BattleUnitCommon extends BattleObject
     public void ClearCommands()
     {
         commandsQueue.clear();
+    }
+
+    // Снимает приказы атаки, нацеленные на объект, и выбор цели, если выбран он. Нужно,
+    // когда объект меняет сторону: живой приказ переиздал бы атаку, не доходя до
+    // проверки лояльности внутри команды.
+    public void DropOrdersTargeting(BattleObject target)
+    {
+        for (int i = commandsQueue.size() - 1; i >= 0; i--)
+        {
+            CommandUnit command = commandsQueue.get(i);
+            if (command instanceof CommandAttackTarget && ((CommandAttackTarget) command).getTarget() == target)
+            {
+                commandsQueue.remove(i);
+            }
+        }
+        if (targetObject == target)
+        {
+            targetObject = null;
+        }
     }
 
     // Возвращает количество команд в очереди (для тестов и отладки).

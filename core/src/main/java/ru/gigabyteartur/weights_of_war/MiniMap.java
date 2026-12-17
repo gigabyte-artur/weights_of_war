@@ -7,12 +7,14 @@ import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.ui.UiTheme;
 import ru.gigabyteartur.weights_of_war.ui.UiWidgets;
 
 // Мини-карта командной панели: занимает верхнюю область панели, отображает все
-// живые объекты мира (юниты — точка, башни — квадрат, ядра — квадрат с обводкой),
+// живые объекты мира (юниты — точка, башни — квадрат, шахты — квадрат с золотой
+// точкой, ядра — квадрат с обводкой),
 // затемняет область вне текущего вида камеры и позволяет кликом центрировать
 // камеру мира на выбранной точке.
 //
@@ -32,6 +34,8 @@ public class MiniMap
 
     private final static float UNIT_DOT = 3.5f;                                //Side юнита-точки, px.
     private final static float TOWER_SQUARE = 6f;                              // Сторона квадрата башни, px.
+    private final static float MINE_SQUARE = 8f;                               // Сторона квадрата золотой шахты, px.
+    private final static float MINE_DOT = 2.5f;                                // Золотая точка внутри квадрата шахты, px.
     private final static float CORE_SQUARE = 10f;                              // Сторона квадрата ядра, px.
     private final static int GRID_DIVISIONS = 4;                               // Клеток сетки по каждой оси.
 
@@ -134,7 +138,8 @@ public class MiniMap
         }
     }
 
-    // Ядро — самое важное строение, поэтому у него крупный квадрат с обводкой;
+    // Ядро — самое важное строение, поэтому у него крупный квадрат с обводкой; шахта —
+    // квадрат с золотой точкой (владение видно по цвету квадрата, а не по точке);
     // башня — квадрат поменьше; юнит — точка. Различение работает и как легенда:
     // иконки те же, что игрок видит на поле.
     private void drawMarker(SpriteBatch batch, BattleObject object, float cx, float cy, Color faction)
@@ -148,6 +153,15 @@ public class MiniMap
             UiTheme.rect(batch, cx - half + 1f, cy + half - 2f, CORE_SQUARE - 2f, 1f, UiTheme.CARD_DARK);
             UiTheme.rect(batch, cx - half, cy - half + 1f, 1f, CORE_SQUARE - 2f, UiTheme.CARD_DARK);
             UiTheme.rect(batch, cx + half - 1f, cy - half + 1f, 1f, CORE_SQUARE - 2f, UiTheme.CARD_DARK);
+            return;
+        }
+
+        if (object instanceof BuildingGoldMine)
+        {
+            float half = MINE_SQUARE / 2f;
+            UiTheme.rect(batch, cx - half, cy - half, MINE_SQUARE, MINE_SQUARE,
+                    UiTheme.withAlpha(faction, 0.9f, tmpColor));
+            UiWidgets.factionDot(batch, cx, cy, MINE_DOT, UiTheme.ACCENT);
             return;
         }
 

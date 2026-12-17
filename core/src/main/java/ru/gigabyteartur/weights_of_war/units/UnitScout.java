@@ -165,7 +165,7 @@ public class UnitScout extends BattleUnitCommon
         return "Разведчик";
     }
 
-    // Разведчик получает фитнесс только за разведку и урон по зданиям.
+    // Разведчик получает фитнесс за разведку, урон по зданиям и захват шахты.
     @Override
     public void IncreaseFit(int value, FitType fit_type)
     {
@@ -173,6 +173,8 @@ public class UnitScout extends BattleUnitCommon
             this.setFit(this.getFit() + value);
         else if (fit_type == FitType.DAMAGE_TO_BUILDINGS)
             this.setFit(this.getFit() + value * 5);
+        else if (fit_type == FitType.CAPTURED_BUILDING)
+            this.setFit(this.getFit() + value);
         else if (fit_type == FitType.STUCK_PENALTY)
             // Штраф за застревание: мобильность и есть работа разведчика, секунда стоит STUCK_FIT_PER_SECOND.
             this.setFit(Math.max(0, this.getFit() - value));

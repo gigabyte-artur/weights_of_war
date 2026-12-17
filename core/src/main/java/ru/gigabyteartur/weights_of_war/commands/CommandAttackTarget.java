@@ -4,6 +4,7 @@ import com.badlogic.gdx.Gdx;
 import ru.gigabyteartur.weights_of_war.BattleObject;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 import ru.gigabyteartur.weights_of_war.units.UnitShieldman;
@@ -107,6 +108,18 @@ public class CommandAttackTarget extends CommandUnit
                     else if (target instanceof BuildingCore)
                     {
                         world.CreditKillGold(unit, BuildingCore.GOLD_REWARD_CORE);
+                    }
+                    else if (target instanceof BuildingGoldMine)
+                    {
+                        // Шахта неразрушаема: ноль здоровья — это захват, а не гибель.
+                        // Золота за него нет, зато есть поток от самой шахты, поэтому
+                        // награда выражается приспособленностью того, кто добил прочность.
+                        if (((BuildingGoldMine) target).Capture(unit.getFraction()))
+                        {
+                            unit.IncreaseFit(BattleUnitCommon.CAPTURE_FIT_BONUS,
+                                    BattleUnitCommon.FitType.CAPTURED_BUILDING);
+                            world.ReleaseOrdersAgainst(target);
+                        }
                     }
                 }
 

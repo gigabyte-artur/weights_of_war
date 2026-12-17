@@ -218,18 +218,17 @@ public class TeamsTest extends HeadlessGdxTest
         assertFalse(world.IsOnlyOneTeamLeft(), "живы две команды — партия не окончена");
     }
 
-    // --- InitTeams: 7 ядер / 3 команды ---
+    // --- InitTeams: 10 ядер / 10 команд, все обучающиеся ---
 
     @Test
-    public void initTeamsCreatesSevenCoresThreeTeamsGreenScripted()
+    public void initTeamsCreatesTenCoresTenTeamsNoneScripted()
     {
         GameWorld world = new GameWorld();
         world.InitTeams();
 
         int cores = 0;
         HashSet<String> teams = new HashSet<String>();
-        boolean greenScripted = false;
-        int greenCores = 0;
+        int scriptedCores = 0;
         for (PlacedObject object : world.GetUnits())
         {
             if (object instanceof BuildingCore && !object.IsDead())
@@ -240,17 +239,15 @@ public class TeamsTest extends HeadlessGdxTest
                 {
                     teams.add(f.getTeamName());
                 }
-                if ("Green".equals(f.getName()))
+                if (((BuildingCore) object).isScripted())
                 {
-                    greenCores++;
-                    greenScripted = ((BuildingCore) object).isScripted();
+                    scriptedCores++;
                 }
             }
         }
-        assertEquals(7, cores, "должно быть 7 ядер");
-        assertEquals(3, teams.size(), "должно быть 3 команды");
-        assertEquals(1, greenCores, "ровно одно ядро Green");
-        assertTrue(greenScripted, "Green играет по вписанной стратегии");
+        assertEquals(10, cores, "должно быть 10 ядер");
+        assertEquals(10, teams.size(), "у каждой фракции своя команда");
+        assertEquals(0, scriptedCores, "вписанная стратегия выключена — все ядра учатся");
     }
 
     // --- сохранение: сети обучающихся ядер команды-победителя ---
@@ -307,10 +304,10 @@ public class TeamsTest extends HeadlessGdxTest
                 "в файл должна уйти сеть ядра команды-победителя");
     }
 
-    // --- headless-прогон на 9 ядрах / 3 командах ---
+    // --- headless-прогон на 10 ядрах / 10 командах ---
 
     @Test
-    public void headlessProbeSevenCoresAlliesDoNotAttack()
+    public void headlessProbeTenCoresAlliesDoNotAttack()
     {
         Gdx.graphics = fixedGraphics(1f / 60f, 1280, 720);
 
@@ -321,7 +318,7 @@ public class TeamsTest extends HeadlessGdxTest
 
         int cores = countCores(world);
         int teams = countTeams(world);
-        boolean greenScripted = greenIsScripted(world);
+        int scriptedCores = countScriptedCores(world);
 
         int frames = 0;
         int maxGen = 0;
@@ -337,13 +334,16 @@ public class TeamsTest extends HeadlessGdxTest
             maxGen = maxGeneration(world);
         }
 
-        System.out.println("PROBE cores=" + cores + " teams=" + teams + " greenScripted=" + greenScripted
+        System.out.println("PROBE cores=" + cores + " teams=" + teams + " scriptedCores=" + scriptedCores
                 + " maxGen=" + maxGen + " frames=" + frames + " gameOver=" + world.IsGameOver()
                 + " sameTeamAttack=" + sameTeamAttack);
 
-        assertEquals(7, cores, "должно быть 7 ядер");
-        assertEquals(3, teams, "должно быть 3 команды");
-        assertTrue(greenScripted, "Green-ядро играет по правилам");
+        assertEquals(10, cores, "должно быть 10 ядер");
+        assertEquals(10, teams, "у каждой фракции своя команда");
+        assertEquals(0, scriptedCores, "вписанная стратегия выключена");
+        // Союзников в боевой раскладке больше нет, поэтому проверка ниже — страж,
+        // а не сценарий: поведение союзников одной команды покрыто тестами с вручную
+        // заданными командами (isAlly и башни) в этом и GameWorldLayoutTest классах.
         assertFalse(sameTeamAttack, "союзники одной команды не должны атаковать друг друга");
         assertTrue(maxGen >= 2, "мир должен прожить хотя бы пару поколений");
     }
@@ -397,16 +397,17 @@ public class TeamsTest extends HeadlessGdxTest
         return teams.size();
     }
 
-    private static boolean greenIsScripted(GameWorld world)
+    private static int countScriptedCores(GameWorld world)
     {
+        int n = 0;
         for (PlacedObject o : world.GetUnits())
         {
-            if (o instanceof BuildingCore && "Green".equals(((BuildingCore) o).getFraction().getName()))
+            if (o instanceof BuildingCore && !o.IsDead() && ((BuildingCore) o).isScripted())
             {
-                return ((BuildingCore) o).isScripted();
+                n++;
             }
         }
-        return false;
+        return n;
     }
 
     private static int maxGeneration(GameWorld world)

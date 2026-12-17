@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorCommon;
 import ru.gigabyteartur.weights_of_war.commands.CommandThink;
@@ -46,10 +47,24 @@ public class GameWorld {
     private final static int MAX_CORE_PLACEMENT_ATTEMPTS = 200;
     // Радиус, на котором башня не может стоять рядом с чужим зданием, px (радиус атаки башни).
     private final static int TOWER_BUILDING_CLEARANCE = BuildingTower.ATTACK_RANGE;
-    // Фракция, все юниты которой играют по вписанной стратегии, а не учатся.
-    // Сравнение «обучение против простых правил» требует, чтобы в обычном прогоне
-    // одна из четырёх фракций играла по правилам, а три продолжали учиться.
+    // Сколько золотых шахт появляется в мире.
+    public final static int GOLD_MINE_COUNT = 3;
+    // Золотая шахта ставится не ближе этого расстояния между центрами к любому зданию,
+    // своего цвета или чужого, px.
+    public final static int GOLD_MINE_BUILDING_DISTANCE = 500;
+    // Шаг детерминированного перебора, когда случайных попыток не хватило, px.
+    private final static int GOLD_MINE_GRID_STEP = 100;
+    // Нейтральная сторона владений, которые «враги всем», пока не захвачены. Команда
+    // null даёт это отношение через Team.AreEnemies, поэтому ни поиск целей, ни туман
+    // войны правок не требуют; захват заменяет фракцию здания на реальную.
+    public final static Fraction NEUTRAL_FRACTION = new Fraction("Neutral", Color.GRAY, null);
+    // Фракция, все юниты которой играли бы по вписанной стратегии, а не учились:
+    // контрольная линейка для сравнения «обучение против простых правил».
     public final static String SCRIPTED_FRACTION_NAME = "Green";
+    // Вписанная стратегия выключена: при инициализации мира все ядра обучающиеся.
+    // Механизм (ScriptedBrain, BuildingCore.setScripted) целиком сохранён и
+    // возвращается этой одной константой вместе с именем фракции выше.
+    public final static boolean SCRIPTED_STRATEGY_ENABLED = false;
 
     // Границы игрового мира (поле битвы), за которые юнитам запрещено перемещаться.
     private int worldLeft;                                                  // Левая граница мира.
@@ -160,18 +175,21 @@ public class GameWorld {
         }
     }
 
-    // 7 фракций / 3 команды. Green — одна фракция (scripted, не учится) в центре;
-    // A — четыре ядра по углам; B — два ядра в серединах сторон (верх и низ).
-    // Фракции «в центре слева» (Pink) и «в центре справа» (Orange) убраны по просьбе
-    // владельца 2026-11-01: проверить численный перевес — A (4 ядра) против B (2).
+    // 10 фракций / 10 команд: у каждой фракции своя команда, союзников в обычной
+    // партии нет — каждый сам за себя. Все ядра обучающиеся: вписанная стратегия
+    // выключена (SCRIPTED_STRATEGY_ENABLED=false). Позиции — раскладка для
+    // randomCores=false; по умолчанию ядра ставятся случайно.
     public final static List<CoreSpec> TEAM_CORE_SPECS = Arrays.asList(
-        new CoreSpec("Red", new Team("A"), Color.RED, 0f, 0f),
-        new CoreSpec("Blue", new Team("A"), Color.BLUE, 1f, 0f),
-        new CoreSpec("Yellow", new Team("A"), Color.YELLOW, 0f, 1f),
-        new CoreSpec("Magenta", new Team("B"), Color.MAGENTA, 1f, 1f),
-        new CoreSpec("Cyan", new Team("B"), Color.CYAN, 0.5f, 0f),
-        new CoreSpec("White", new Team("B"), Color.WHITE, 0.5f, 1f),
-        new CoreSpec("Green", new Team("Green"), Color.FOREST, 0.5f, 0.5f)
+        new CoreSpec("Red", new Team("Red"), Color.RED, 0f, 0f),
+        new CoreSpec("Cyan", new Team("Cyan"), Color.CYAN, 0.5f, 0f),
+        new CoreSpec("Blue", new Team("Blue"), Color.BLUE, 1f, 0f),
+        new CoreSpec("Orange", new Team("Orange"), Color.ORANGE, 0.25f, 0.33f),
+        new CoreSpec("Purple", new Team("Purple"), Color.PURPLE, 0.75f, 0.33f),
+        new CoreSpec("Green", new Team("Green"), Color.FOREST, 0.25f, 0.66f),
+        new CoreSpec("Gray", new Team("Gray"), Color.GRAY, 0.75f, 0.66f),
+        new CoreSpec("Yellow", new Team("Yellow"), Color.YELLOW, 0f, 1f),
+        new CoreSpec("White", new Team("White"), Color.WHITE, 0.5f, 1f),
+        new CoreSpec("Magenta", new Team("Magenta"), Color.MAGENTA, 1f, 1f)
     );
 
     // Прежний мир из четырёх фракций без команд — обратная совместимость с тестами.
@@ -188,8 +206,9 @@ public class GameWorld {
         InitWorld(LEGACY_CORE_SPECS);
     }
 
-    // Инициализация мира с 9 ядрами и 3 командами (механизм команд).
+    // Инициализация мира с 10 ядрами и 10 командами (механизм команд).
     // Ядра расставляются случайно: сети не должны запоминать направление от игре к игре.
+    // Все ядра обучающиеся — вписанная стратегия выключена (SCRIPTED_STRATEGY_ENABLED).
     public void InitTeams()
     {
         InitTeams(true, new Random());
@@ -229,7 +248,7 @@ public class GameWorld {
                 RandomizeCorePosition(core, placedCores, random);
             }
             core.setFraction(fraction);
-            core.setScripted(spec.name.equals(SCRIPTED_FRACTION_NAME));
+            core.setScripted(SCRIPTED_STRATEGY_ENABLED && spec.name.equals(SCRIPTED_FRACTION_NAME));
             units.add(core);
             cores.add(core);
             placedCores.add(core);
@@ -246,6 +265,9 @@ public class GameWorld {
             }
             units.add(tower);
         }
+        // Золотые шахты ставятся последними: зазор в GOLD_MINE_BUILDING_DISTANCE держится
+        // от уже размещённых ядер и башен, а не наоборот.
+        PlaceGoldMines(random != null ? random : new Random());
         // Загружаем сохранённые нейросети (если есть) во все ядра.
         LoadSavedNeuroNets();
         // Строим начальную сетку тумана войны (до первого обновления).
@@ -349,6 +371,15 @@ public class GameWorld {
             {
                 continue;
             }
+            // Ограничение снимается по уже округлённым координатам: вещественная точка
+            // круга радиуса MAX_TOWER_CORE_DISTANCE после округления в int оказывается
+            // чуть дальше лимита, и башня вставала бы вне зоны защиты своего ядра.
+            int dx = centerX - coreCenterX;
+            int dy = centerY - coreCenterY;
+            if (dx * dx + dy * dy > MAX_TOWER_CORE_DISTANCE * MAX_TOWER_CORE_DISTANCE)
+            {
+                continue;
+            }
             if (IsBuildingClearanceKept(tower, centerX, centerY))
             {
                 tower.setXY(centerX - halfWidth, centerY - halfHeight);
@@ -376,6 +407,88 @@ public class GameWorld {
             int dx = centerX - (building.getX() + building.getWidth() / 2);
             int dy = centerY - (building.getY() + building.getHeight() / 2);
             if (dx * dx + dy * dy < clearanceSquared)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Размещает GOLD_MINE_COUNT нейтральных золотых шахт. Точка не найдена — шахта
+    // не ставится: правило зазора важнее количества, а тесного поля на карте 4000×4000
+    // при двадцати зданиях не бывает (проверяет GameWorldLayoutTest на 200 зёрнах).
+    private void PlaceGoldMines(Random random)
+    {
+        for (int i = 0; i < GOLD_MINE_COUNT; i++)
+        {
+            int[] center = FindGoldMineCenter(random);
+            if (center == null)
+            {
+                System.out.println("GoldMine: точка не ближе " + GOLD_MINE_BUILDING_DISTANCE
+                        + " px к зданиям не найдена, шахта " + (i + 1) + " пропущена");
+                return;
+            }
+            BuildingGoldMine mine = new BuildingGoldMine(
+                    center[0] - BuildingGoldMine.DEFAULT_WIDTH / 2,
+                    center[1] - BuildingGoldMine.DEFAULT_HEIGHT / 2);
+            mine.setFraction(NEUTRAL_FRACTION);
+            // Шахта добавляется сразу, чтобы следующая обходила уже поставленные.
+            units.add(mine);
+        }
+    }
+
+    // Случайная точка карты, где центр шахты держит зазор от всех зданий; половина
+    // размера отступается от границ, чтобы спрайт целиком остался в мире. Если случайных
+    // попыток не хватило, точка ищется перебором сетки. Иначе null.
+    private int[] FindGoldMineCenter(Random random)
+    {
+        int halfWidth = BuildingGoldMine.DEFAULT_WIDTH / 2;
+        int halfHeight = BuildingGoldMine.DEFAULT_HEIGHT / 2;
+        int minX = worldLeft + halfWidth;
+        int maxX = worldRight - halfWidth;
+        int minY = worldBottom + halfHeight;
+        int maxY = worldTop - halfHeight;
+        int spanX = Math.max(1, maxX - minX + 1);
+        int spanY = Math.max(1, maxY - minY + 1);
+
+        for (int attempt = 0; attempt < MAX_CORE_PLACEMENT_ATTEMPTS; attempt++)
+        {
+            int centerX = minX + random.nextInt(spanX);
+            int centerY = minY + random.nextInt(spanY);
+            if (IsGoldMineSpotFree(centerX, centerY))
+            {
+                return new int[]{centerX, centerY};
+            }
+        }
+        for (int x = minX; x <= maxX; x += GOLD_MINE_GRID_STEP)
+        {
+            for (int y = minY; y <= maxY; y += GOLD_MINE_GRID_STEP)
+            {
+                if (IsGoldMineSpotFree(x, y))
+                {
+                    return new int[]{x, y};
+                }
+            }
+        }
+        return null;
+    }
+
+    // Центр шахты не ближе GOLD_MINE_BUILDING_DISTANCE к центру любого живого здания.
+    // Сторона не важна — в отличие от башенного зазора (IsBuildingClearanceKept),
+    // который смотрит только на чужие здания.
+    private boolean IsGoldMineSpotFree(int centerX, int centerY)
+    {
+        int minDistanceSquared = GOLD_MINE_BUILDING_DISTANCE * GOLD_MINE_BUILDING_DISTANCE;
+        for (PlacedObject object : units)
+        {
+            if (!(object instanceof BattleBuildingCommon) || object.IsDead())
+            {
+                continue;
+            }
+            BattleBuildingCommon building = (BattleBuildingCommon) object;
+            int dx = centerX - (building.getX() + building.getWidth() / 2);
+            int dy = centerY - (building.getY() + building.getHeight() / 2);
+            if (dx * dx + dy * dy < minDistanceSquared)
             {
                 return false;
             }
@@ -800,12 +913,22 @@ public class GameWorld {
     // Возвращает null, если своего ядра нет.
     public BattleBuildingCommon FindOwnCore(BattleObject unit)
     {
+        return FindLivingCore(unit.getFraction());
+    }
+
+    // Живое ядро указанной фракции (null — фракции нет или ядро разрушено).
+    private BuildingCore FindLivingCore(Fraction fraction)
+    {
+        if (fraction == null)
+        {
+            return null;
+        }
         for (PlacedObject object : units)
         {
             if (object instanceof BuildingCore && !object.IsDead())
             {
                 BuildingCore building = (BuildingCore) object;
-                if (unit.getFraction() != null && building.getFraction() == unit.getFraction())
+                if (building.getFraction() == fraction)
                 {
                     return building;
                 }
@@ -814,16 +937,47 @@ public class GameWorld {
         return null;
     }
 
+    // Начисляет золото живому ядру фракции. Своего или живого ядра нет — начисления нет:
+    // так шахта захваченной фракции без ядра перестаёт кормить, а не копит «в никуда».
+    public void CreditGoldToCore(Fraction fraction, int amount)
+    {
+        if (amount <= 0)
+        {
+            return;
+        }
+        BuildingCore core = FindLivingCore(fraction);
+        if (core != null)
+        {
+            core.addGold(amount);
+        }
+    }
+
     // Начисляет золото ядру фракции убийцы за уничтожение вражеского объекта.
     // Золото получает ядро (не башня): убийства башней золота не дают, награда
     // только за добывание юнитом. Награда уходит живому ядру той же фракции,
     // что и убийца; если своего ядра нет — начисления нет.
     public void CreditKillGold(BattleUnitCommon killer, int amount)
     {
-        BattleBuildingCommon core = FindOwnCore(killer);
-        if (core != null)
+        CreditGoldToCore(killer.getFraction(), amount);
+    }
+
+    // Здание сменило владельца: новым союзникам штурм больше не нужен. Команда атаки
+    // срывается сама, когда до неё доходит очередь, но до своего кадра юнит стоял бы с
+    // приказом «атакуй своего» — панель и сенсоры показывали бы цель, которую бить
+    // нельзя. Поэтому приказы снимаются в том же кадре, где случилось переподчинение.
+    public void ReleaseOrdersAgainst(BattleObject building)
+    {
+        for (PlacedObject object : units)
         {
-            ((BuildingCore) core).addGold(amount);
+            if (!(object instanceof BattleUnitCommon) || object.IsDead())
+            {
+                continue;
+            }
+            BattleUnitCommon unit = (BattleUnitCommon) object;
+            if (!unit.IsEnemy(building))
+            {
+                unit.DropOrdersTargeting(building);
+            }
         }
     }
 
