@@ -686,18 +686,24 @@ public class CommandPanel
         return lastRowY - rowHeight;
     }
 
-    // Информация о выделенном ядре: здоровье и по классу юнитов — лучший фитнесс
-    // в бою рядом с фитнессом сохранённой сети.
+    // Информация о выделенном ядре: здоровье, экономика волн (золото и кулдаун)
+    // и по классу юнитов — лучший фитнесс в бою рядом с фитнессом сохранённой сети.
     private float ShowCoreInfo(SpriteBatch batch, BuildingCore core, GameWorld world, float x, float right)
     {
         float width = right - x;
         float y = DrawHeader(batch, core, x, right, width);
         y = DrawHealthRow(batch, core, x, width, y);
 
+        // Цвет золота сразу говорит, хватает ли на следующую волну; кулдаун —
+        // сколько секунд осталось до выпуска («0 c» — волна готова).
+        BitmapFont font = GameFonts.body();
+        y = StatRow(batch, font, x, y, width, "Золото", String.valueOf(core.getGold()),
+                core.getGold() >= BuildingCore.WAVE_COST ? UiTheme.VALUE : UiTheme.HP_LOW);
+        y = StatRow(batch, font, x, y, width, "Кулдаун", Seconds(core.getProductionCooldown()), UiTheme.LABEL);
+
         UiWidgets.divider(batch, x, y + 10f, width);
         y -= 8f;
 
-        BitmapFont font = GameFonts.body();
         BitmapFont small = GameFonts.small();
         UiWidgets.sectionTitle(batch, font, x, y, "Чемпионы", UiTheme.ACCENT);
 
