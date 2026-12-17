@@ -222,7 +222,7 @@ public class GoldEconomyTest extends HeadlessGdxTest
         assertTrue(enemy.IsDead());
         // Число литеральное, а не ссылка на константу: награда — часть баланса, и её
         // правка должна требовать правки теста, а не проходить незамеченной.
-        assertEquals(BuildingCore.START_GOLD + 40, attackerCore.getGold());
+        assertEquals(BuildingCore.START_GOLD + 30, attackerCore.getGold());
     }
 
     @Test

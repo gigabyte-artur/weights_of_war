@@ -64,6 +64,12 @@ public class CommandAttackTarget extends CommandUnit
         {
             return true;
         }
+        // Шахта под защитой захвата неуязвима: приказ жив, но удар проходит мимо —
+        // без урона, фитнеса и метки «атакован». Штурм возобновится, когда защита истечёт.
+        if (target instanceof BuildingGoldMine && ((BuildingGoldMine) target).IsCaptureProtected())
+        {
+            return false;
+        }
         // 3. Если оба зазора меньше дистанции атаки — атакуем.
         if (CheckGap(unit))
         {

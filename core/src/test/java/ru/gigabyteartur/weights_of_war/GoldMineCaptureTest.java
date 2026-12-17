@@ -100,6 +100,7 @@ public class GoldMineCaptureTest extends HeadlessGdxTest
     }
 
     // Чужая фракция отбивает шахту тем же способом и получает её доход.
+    // Отбитие случается после того, как защита захвата истекла.
     @Test
     public void enemyCanRecaptureMineAndIncomeFollowsOwner()
     {
@@ -111,6 +112,9 @@ public class GoldMineCaptureTest extends HeadlessGdxTest
         GameWorld world = worldOf(redCore, blueCore, mine, redAttacker, blueAttacker);
 
         mine.Capture(red);
+        // Защита захвата истекает до ответного удара: мир без ядра, чтобы доход
+        // шахты за время ожидания никому не начислялся.
+        expireCaptureProtection(mine);
         mine.setInitialHealth(10);
         new CommandAttackTarget(mine).Execute(blueAttacker, world);
 
@@ -125,6 +129,51 @@ public class GoldMineCaptureTest extends HeadlessGdxTest
 
         assertEquals(BuildingCore.START_GOLD + BuildingGoldMine.GOLD_PER_SECOND, blueCore.getGold());
         assertEquals(BuildingCore.START_GOLD, redCore.getGold(), "прежний владелец больше не получает золото");
+    }
+
+    // Свежезахваченная шахта неуязвима 30 игровых секунд: удар врага не наносит
+    // урона и не даёт приспособленности — у нового владельца есть время на оборону.
+    @Test
+    public void capturedMineIsInvulnerableForThirtyGameSeconds()
+    {
+        BuildingGoldMine mine = mineAt(30, 0);
+        mine.Capture(red);
+        TestUnit blueAttacker = attackerAt(60, 0, blue);
+        GameWorld world = worldOf(coreAt(0, 300, blue), blueAttacker, mine);
+
+        new CommandAttackTarget(mine).Execute(blueAttacker, world);
+
+        assertEquals(BuildingGoldMine.DEFAULT_MAX_HEALTH, mine.getHealth(), "удар поглощён защитой");
+        assertEquals(0, blueAttacker.getFit(), "за урон по неуязвимой шахте приспособленности нет");
+    }
+
+    // Через 30 игровых секунд защита истекает и шахта снова принимает удар.
+    @Test
+    public void mineTakesDamageAgainAfterProtectionExpires()
+    {
+        BuildingGoldMine mine = mineAt(30, 0);
+        mine.Capture(red);
+        expireCaptureProtection(mine);
+
+        TestUnit blueAttacker = attackerAt(60, 0, blue);
+        GameWorld world = worldOf(coreAt(0, 300, blue), blueAttacker, mine);
+        new CommandAttackTarget(mine).Execute(blueAttacker, world);
+
+        assertEquals(BuildingGoldMine.DEFAULT_MAX_HEALTH - 16, mine.getHealth(),
+                "удар прошёл: 16 = (int)(1000 * 1/60)");
+    }
+
+    // Прогоняет таймер защиты захвата до нуля: 60 кадров скорости 60 — это
+    // одна игровая секунда за кадр, с запасом покрывает CAPTURE_PROTECTION_TIME.
+    // Мир без ядра: начисление дохода шахты за время ожидания не происходит.
+    private void expireCaptureProtection(BuildingGoldMine mine)
+    {
+        GameWorld timerWorld = new GameWorld();
+        timerWorld.setGameSpeed(60f);
+        for (int tick = 0; tick <= 30; tick++)
+        {
+            mine.Update(timerWorld);
+        }
     }
 
     // Нейтральная шахта — враг всем через команду (team == null), поэтому ни поиск целей,
