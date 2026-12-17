@@ -2,61 +2,99 @@ package ru.gigabyteartur.weights_of_war;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
-import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
+import ru.gigabyteartur.weights_of_war.ui.UiTheme;
+import ru.gigabyteartur.weights_of_war.ui.UiWidgets;
 
 // Мини-карта командной панели: занимает верхнюю область панели, отображает все
-// живые объекты мира (юниты — одна точка, строения — четыре точки, цвет по фракции),
-// рисует белым прямоугольником видимую камерой область мира
-// и позволяет кликом центрировать камеру мира на выбранной точке.
+// живые объекты мира (юниты — точка, башни — квадрат, ядра — квадрат с обводкой),
+// затемняет область вне текущего вида камеры и позволяет кликом центрировать
+// камеру мира на выбранной точке.
 //
 // Ориентация: север мира (+Y) находится сверху мини-карты, как и на экране боя.
 // Оба перевода координат сосредоточены в WorldToMinimap / MinimapToWorld, поэтому
 // точки объектов, рамка видимости и обработка клика не могут разойтись.
 public class MiniMap
 {
-    public final static int SIZE = 250;                                     // Размер мини-карты (квадрат), px.
-    public final static float MARGIN = 10f;                                 // Отступ мини-карты от краёв панели, px.
+    public final static int MAX_SIZE = 250;                                   // Предельный размер поля мини-карты (квадрат), px.
+    private final static int MIN_SIZE = 176;                                  // Меньше — точки фракций сливаются в кашу.
+    public final static float MARGIN = 10f;                                   // Отступ мини-карты от краёв панели, px.
+    public final static float PADDING = 7f;                                   // Поле между рамкой карточки и полем карты, px.
 
-    private final static float POINT_SIZE = 3f;                             // Размер одной точки на мини-карте, px.
-    private final static float POINT_GAP = 1f;                              // Зазор между точками строения, px.
+    public final static float VIEW_RECT_LINE_WIDTH = 2f;                       // Толщина линии рамки видимой области, px.
 
-    public final static float VIEW_RECT_LINE_WIDTH = 2f;                    // Толщина линии прямоугольника видимой области, px.
+    private final static Color INSIDE_VIEW = new Color(0.75f, 0.82f, 1f, 0.07f); // Холодная подсветка области вида.
 
-    private final Rectangle viewRect = new Rectangle();                     // Переиспользуемый прямоугольник рамки видимой области.
-    private final Vector2 point = new Vector2();                            // Переиспользуемая точка при отрисовке объектов.
+    private final static float UNIT_DOT = 3.5f;                                //Side юнита-точки, px.
+    private final static float TOWER_SQUARE = 6f;                              // Сторона квадрата башни, px.
+    private final static float CORE_SQUARE = 10f;                              // Сторона квадрата ядра, px.
+    private final static int GRID_DIVISIONS = 4;                               // Клеток сетки по каждой оси.
 
-    // Прямоугольник мини-карты в экранных координатах (верх командной панели).
+    private final Rectangle viewRect = new Rectangle();                        // Переиспользуемый прямоугольник рамки вида.
+    private final Rectangle bounds = new Rectangle();                          // Переиспользуемая граница поля карты.
+    private final Vector2 point = new Vector2();                               // Переиспользуемая точка при отрисовке объектов.
+    private final Color tmpColor = new Color();                                // Переиспользуемый цвет.
+
+    // Прямоугольник поля мини-карты в экранных координатах (верх командной панели).
     public Rectangle GetBounds()
     {
-        float x = (GameWorld.COMMAND_PANEL_WIDTH - SIZE) / 2f;
-        float y = Gdx.graphics.getHeight() - MARGIN - SIZE;
-        return new Rectangle(x, y, SIZE, SIZE);
+        return new Rectangle(bounds().x, bounds().y, bounds().width, bounds().height);
+    }
+
+    // Размер поля: на низком окне мини-карта уступает место сводке и карточке
+    // выбранного объекта — иначе на 720 px в панель не встаёт ни список чемпионов,
+    // ни подсказки. Широкая панель не даёт расти дальше, поэтому потолок жёсткий.
+    public static int size()
+    {
+        int byHeight = Math.round(Gdx.graphics.getHeight() * 0.30f) - (int) (MARGIN + PADDING * 2f);
+        return Math.max(MIN_SIZE, Math.min(MAX_SIZE, byHeight));
+    }
+
+    // То же, что GetBounds, но без выделения: для внутренней отрисовки каждый кадр.
+    // Отступ считается от рамки карточки, а не от поля карты, иначе верхняя граница
+    // карточки впритык уходит за край экрана.
+    private Rectangle bounds()
+    {
+        int size = size();
+        bounds.set((GameWorld.COMMAND_PANEL_WIDTH - size) / 2f,
+                Gdx.graphics.getHeight() - MARGIN - PADDING - size, size, size);
+        return bounds;
     }
 
     // Y-координата верха области под мини-картой: кнопки и информация о выбранном
     // объекте выводятся ниже этой границы, чтобы не залезать на мини-карту.
     public static float GetBelowTop()
     {
-        return Gdx.graphics.getHeight() - SIZE - MARGIN * 2f;
+        return Gdx.graphics.getHeight() - MARGIN - PADDING * 2f - size();
     }
 
-    // Рисует мини-карту: фон, рамку, точки объектов мира и белый прямоугольник
-    // видимой камере области. visibleWorld — мировой прямоугольник камеры (может быть null).
-    public void Show(ShapeRenderer shapeRenderer, GameWorld world, Rectangle visibleWorld)
+    // Рисует мини-карту: карточку, сетку, точки объектов, затемнение вне вида
+    // камеры и рамку видимой области. visibleWorld — мировой прямоугольник камеры (может быть null).
+    public void Show(SpriteBatch batch, GameWorld world, Rectangle visibleWorld, BattleObject selected)
     {
-        Rectangle bounds = GetBounds();
+        Rectangle map = bounds();
+        float x = map.x;
+        float y = map.y;
+        float w = map.width;
+        float h = map.height;
 
-        // Фон и рамка мини-карты.
-        shapeRenderer.setColor(0.05f, 0.05f, 0.08f, 1f);
-        shapeRenderer.rect(bounds.x, bounds.y, bounds.width, bounds.height);
-        shapeRenderer.setColor(0.4f, 0.4f, 0.5f, 1f);
-        shapeRenderer.rectLine(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y, 2f);
-        shapeRenderer.rectLine(bounds.x, bounds.y + bounds.height, bounds.x + bounds.width, bounds.y + bounds.height, 2f);
-        shapeRenderer.rectLine(bounds.x, bounds.y, bounds.x, bounds.y + bounds.height, 2f);
-        shapeRenderer.rectLine(bounds.x + bounds.width, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height, 2f);
+        UiTheme.card(batch, x - PADDING, y - PADDING, w + PADDING * 2f, h + PADDING * 2f,
+                UiTheme.CARD_DARK, UiTheme.EDGE_SOFT, 8, 1);
+
+        // Поле карты чуть светлее рамки — иначе карточка и карта сливаются в чёрное пятно.
+        UiTheme.rect(batch, x, y, w, h, UiTheme.MINIMAP_BG);
+        drawGrid(batch, x, y, w, h);
+
+        Rectangle view = viewRectOnMap(map, visibleWorld);
+        if (view != null)
+        {
+            UiTheme.rect(batch, view.x, view.y, view.width, view.height, INSIDE_VIEW);
+        }
 
         for (PlacedObject object : world.GetUnits())
         {
@@ -66,67 +104,117 @@ public class MiniMap
             }
 
             BattleObject battleObject = (BattleObject) object;
-
-            // Мировые координаты центра объекта -> экранные координаты на мини-карте.
-            WorldToMinimap(bounds,
+            WorldToMinimap(map,
                     object.getX() + object.getWidth() / 2f,
                     object.getY() + object.getHeight() / 2f,
                     point);
-            float mapX = point.x;
-            float mapY = point.y;
 
-            if (battleObject.getFraction() != null)
-            {
-                shapeRenderer.setColor(battleObject.getFraction().getColor());
-            }
-            else
-            {
-                shapeRenderer.setColor(Color.WHITE);
-            }
-
-            if (object instanceof BattleBuildingCommon)
-            {
-                // Строение отображается четырьмя точками (квадратом 2x2).
-                float step = POINT_SIZE + POINT_GAP;
-                shapeRenderer.rect(mapX - step, mapY - step, POINT_SIZE, POINT_SIZE);
-                shapeRenderer.rect(mapX + POINT_GAP, mapY - step, POINT_SIZE, POINT_SIZE);
-                shapeRenderer.rect(mapX - step, mapY + POINT_GAP, POINT_SIZE, POINT_SIZE);
-                shapeRenderer.rect(mapX + POINT_GAP, mapY + POINT_GAP, POINT_SIZE, POINT_SIZE);
-            }
-            else
-            {
-                // Юнит отображается одной точкой.
-                shapeRenderer.rect(mapX - POINT_SIZE / 2f, mapY - POINT_SIZE / 2f, POINT_SIZE, POINT_SIZE);
-            }
+            Color faction = battleObject.getFraction() != null ? battleObject.getFraction().getColor() : Color.WHITE;
+            drawMarker(batch, battleObject, point.x, point.y, faction);
         }
 
-        // Белая рамка видимой области мира — рисуется последней, чтобы быть поверх точек объектов.
-        ShowVisibleWorldRect(shapeRenderer, bounds, visibleWorld);
+        if (selected != null && !selected.IsDead())
+        {
+            WorldToMinimap(map,
+                    selected.getX() + selected.getWidth() / 2f,
+                    selected.getY() + selected.getHeight() / 2f,
+                    point);
+            float ringSize = CORE_SQUARE + 8f;
+            batch.setColor(UiTheme.withAlpha(UiTheme.TITLE, 0.9f, tmpColor));
+            batch.draw(UiTheme.ring(32), point.x - ringSize / 2f, point.y - ringSize / 2f, ringSize, ringSize);
+            batch.setColor(Color.WHITE);
+        }
+
+        // Затемнение идёт поверх точек: под светлой кладкой точки вне вида такие же
+        // яркие, как внутри, и «затемни всё кроме камеры» ничего не сообщало бы.
+        if (view != null)
+        {
+            dimOutsideView(batch, x, y, w, h, view);
+            drawViewFrame(batch, view);
+        }
     }
 
-    // Белая рамка видимой области мира: показывает на мини-карте, какой кусок
-    // карты сейчас виден камере.
-    private void ShowVisibleWorldRect(ShapeRenderer shapeRenderer, Rectangle bounds, Rectangle visibleWorld)
+    // Ядро — самое важное строение, поэтому у него крупный квадрат с обводкой;
+    // башня — квадрат поменьше; юнит — точка. Различение работает и как легенда:
+    // иконки те же, что игрок видит на поле.
+    private void drawMarker(SpriteBatch batch, BattleObject object, float cx, float cy, Color faction)
+    {
+        if (object instanceof BuildingCore)
+        {
+            float half = CORE_SQUARE / 2f;
+            UiTheme.rect(batch, cx - half, cy - half, CORE_SQUARE, CORE_SQUARE,
+                    UiTheme.withAlpha(faction, 0.95f, tmpColor));
+            UiTheme.rect(batch, cx - half + 1f, cy - half + 1f, CORE_SQUARE - 2f, 1f, UiTheme.CARD_DARK);
+            UiTheme.rect(batch, cx - half + 1f, cy + half - 2f, CORE_SQUARE - 2f, 1f, UiTheme.CARD_DARK);
+            UiTheme.rect(batch, cx - half, cy - half + 1f, 1f, CORE_SQUARE - 2f, UiTheme.CARD_DARK);
+            UiTheme.rect(batch, cx + half - 1f, cy - half + 1f, 1f, CORE_SQUARE - 2f, UiTheme.CARD_DARK);
+            return;
+        }
+
+        if (object instanceof BuildingTower)
+        {
+            UiTheme.rect(batch, cx - TOWER_SQUARE / 2f, cy - TOWER_SQUARE / 2f,
+                    TOWER_SQUARE, TOWER_SQUARE, UiTheme.withAlpha(faction, 0.9f, tmpColor));
+            return;
+        }
+
+        UiWidgets.factionDot(batch, cx, cy, UNIT_DOT, UiTheme.withAlpha(faction, 0.95f, tmpColor));
+    }
+
+    // Сетка: помогает соотнести точку карты с четвертью поля, не превращая фон в шум.
+    private void drawGrid(SpriteBatch batch, float x, float y, float w, float h)
+    {
+        for (int i = 1; i < GRID_DIVISIONS; i++)
+        {
+            float gx = x + w * i / GRID_DIVISIONS;
+            float gy = y + h * i / GRID_DIVISIONS;
+            UiTheme.rect(batch, gx, y, 1f, h, UiTheme.GRID);
+            UiTheme.rect(batch, x, gy, w, 1f, UiTheme.GRID);
+        }
+    }
+
+    // Всё, что вне текущего вида камеры, уходит под затемнение: сразу видно,
+    // куда надо вести камеру, без разглядывания тонкой рамки.
+    private void dimOutsideView(SpriteBatch batch, float x, float y, float w, float h, Rectangle view)
+    {
+        UiTheme.rect(batch, x, view.y + view.height, w, y + h - (view.y + view.height), UiTheme.OUTSIDE_VIEW);
+        UiTheme.rect(batch, x, y, w, view.y - y, UiTheme.OUTSIDE_VIEW);
+        UiTheme.rect(batch, x, view.y, view.x - x, view.height, UiTheme.OUTSIDE_VIEW);
+        UiTheme.rect(batch, view.x + view.width, view.y, x + w - (view.x + view.width), view.height, UiTheme.OUTSIDE_VIEW);
+    }
+
+    // Рамка видимой области: латунная линия с утолщёнными углами.
+    private void drawViewFrame(SpriteBatch batch, Rectangle view)
+    {
+        float line = Math.min(VIEW_RECT_LINE_WIDTH, Math.min(view.width, view.height) / 2f);
+        Color frame = UiTheme.ACCENT;
+
+        UiTheme.rect(batch, view.x, view.y, view.width, line, frame);
+        UiTheme.rect(batch, view.x, view.y + view.height - line, view.width, line, frame);
+        UiTheme.rect(batch, view.x, view.y, line, view.height, frame);
+        UiTheme.rect(batch, view.x + view.width - line, view.y, line, view.height, frame);
+
+        float corner = Math.min(14f, Math.min(view.width, view.height) / 3f);
+        UiTheme.rect(batch, view.x, view.y, corner, line + 1f, UiTheme.TITLE);
+        UiTheme.rect(batch, view.x + view.width - corner, view.y, corner, line + 1f, UiTheme.TITLE);
+        UiTheme.rect(batch, view.x, view.y + view.height - line - 1f, corner, line + 1f, UiTheme.TITLE);
+        UiTheme.rect(batch, view.x + view.width - corner, view.y + view.height - line - 1f, corner, line + 1f, UiTheme.TITLE);
+    }
+
+    // Рамка вида в координатах мини-карты; null, если видимой области нет или она
+    // целиком вышла за пределы карты.
+    private Rectangle viewRectOnMap(Rectangle map, Rectangle visibleWorld)
     {
         if (visibleWorld == null)
         {
-            return;
+            return null;
         }
-
-        Rectangle view = WorldRectToMinimap(bounds, visibleWorld, viewRect);
+        Rectangle view = WorldRectToMinimap(map, visibleWorld, viewRect);
         if (view.width <= 0f || view.height <= 0f)
         {
-            return;
+            return null;
         }
-
-        // Линия рисуется четырьмя тонкими полосами в уже открытом Filled-проходе,
-        // так что рисовать её можно в том же вызове Show(...).
-        float line = Math.min(VIEW_RECT_LINE_WIDTH, Math.min(view.width, view.height) / 2f);
-        shapeRenderer.setColor(Color.WHITE);
-        shapeRenderer.rect(view.x, view.y, view.width, line);
-        shapeRenderer.rect(view.x, view.y + view.height - line, view.width, line);
-        shapeRenderer.rect(view.x, view.y, line, view.height);
-        shapeRenderer.rect(view.x + view.width - line, view.y, line, view.height);
+        return view;
     }
 
     // Переводит мировую точку в координаты мини-карты: X масштабируется по ширине карты,
@@ -171,11 +259,11 @@ public class MiniMap
     // мировые координаты соответствующей точки карты, иначе null.
     public Vector2 ScreenClickToWorld(int screenX, int flippedY)
     {
-        Rectangle bounds = GetBounds();
-        if (!bounds.contains(screenX, flippedY))
+        Rectangle map = bounds();
+        if (!map.contains(screenX, flippedY))
         {
             return null;
         }
-        return MinimapToWorld(bounds, screenX, flippedY, new Vector2());
+        return MinimapToWorld(map, screenX, flippedY, new Vector2());
     }
 }

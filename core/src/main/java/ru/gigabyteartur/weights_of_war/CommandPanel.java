@@ -5,14 +5,19 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
-import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Rectangle;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.function.ToIntFunction;
+import ru.gigabyteartur.weights_of_war.Sensors.SensorCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.commands.CommandUnit;
-import ru.gigabyteartur.weights_of_war.Sensors.SensorCommon;
+import ru.gigabyteartur.weights_of_war.ui.GameFonts;
+import ru.gigabyteartur.weights_of_war.ui.UiTheme;
+import ru.gigabyteartur.weights_of_war.ui.UiWidgets;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 import ru.gigabyteartur.weights_of_war.units.UnitArcher;
 import ru.gigabyteartur.weights_of_war.units.UnitPriest;
@@ -22,32 +27,147 @@ import ru.gigabyteartur.weights_of_war.units.UnitSwordman;
 
 // Командная панель слева: занимает область экрана, свободную от мира
 // (область просмотра мира смещена вправо на COMMAND_PANEL_WIDTH, см. RtsCameraController).
+//
+// Вся геометрия панели живёт здесь, а не в Main: мини-карта, кнопки, сводка и
+// карточка выбранного объекта привязаны друг к другу сверху вниз, и пересчёт их
+// при resize в двух местах неизбежно разошёлся бы.
 public class CommandPanel
 {
-    public final static float BUTTONS_BLOCK_HEIGHT = 160f;                  // Высота блока кнопок Exit и «Отладка» под мини-картой, px.
+    public final static float PADDING = 12f;                                  // Поле между краем панели и содержимым, px.
+    public final static float BUTTON_HEIGHT = 38f;                            // Высота кнопок, px.
+    public final static float BUTTONS_GAP = 10f;                              // Зазор между кнопками, px.
+    public final static float SECTION_GAP = 8f;                               // Зазор между секциями панели, px.
+    public final static float STANDING_ROW = 21f;                             // Строка сводки по фракции, px.
+
+    private final static float REBUILD_STANDINGS_PERIOD = 0.25f;              // Частота пересчёта сводки, сек.
+    private final static float STAT_ROW = 24f;                                // Строка метрик выбранного объекта, px.
+    private final static float HINT_ROW = 17f;                                // Строка подсказки, px.
+    private final static float STANDINGS_HEADER = 85f;                        // От верха карточки до первой строки, px.
+    private final static float STANDING_NAME = 88f;                           // Ширина колонки названия фракции, px.
+    private final static float STANDING_NAME_INDENT = 15f;                    // Отступ имени после значка фракции, px.
+    private final static float STANDING_FIT_COLUMN = 76f;                     // Правый край колонки фитеса от края, px.
+    private final static float STANDING_FORCES_COLUMN = 38f;                  // Правый край колонки сил от края, px.
+    private final static float INSPECTOR_FOOTER = 42f;                        // Отступ служебной строки низа инспектора, px.
+    private final static float HEALTH_BAR = 9f;                               // Толщина полосы здоровья в инспекторе, px.
+    private final static float PORTRAIT_SIZE = 240f;                          // Предельный размер портрета объекта, px.
+    private final static float PORTRAIT_MIN_ROOM = 110f;                      // Меньше этого места портрет не рисуется, px.
+    private final static int TOWER_TARGET_ROWS = 4;                           // Строок списка целей башни не больше.
+    private final static float TOWER_TARGET_ROW = 20f;                        // Шаг строк списка целей, px.
+    private final static int SUMMARY_ROWS = 4;                                // Строки сводки в пустом инспекторе.
 
     // Кирпичный тайл 512 px рисуется мельче своего пиксельного размера (как трава
     // в мире): кирпич 128x64 px текстуры становится 64x32 px на экране.
     private final static float BRICK_TILE = 256f;
+    private final static float PANEL_SHADOW_WIDTH = 18f;                      // Тень панели на поле боя, px.
 
-    // Кладка светлая, поэтому текст панели рисуется тёмным — белый шрифт не читался бы.
-    private final static Color TEXT_COLOR = new Color(0.20f, 0.18f, 0.16f, 1f);
+    private final static String NO_TEAM = "нет";                              // Подпись фракции без команды.
+    private final static String NO_FACTION = "Нет";
 
-    private final MiniMap miniMap = new MiniMap();                          // Мини-карта в верхней части панели.
-    private final Color prevFontColor = new Color();                        // Цвет шрифта до перекраски под текст панели.
-    private Texture brickTexture;                                           // Бесшовная белая кладка (assets/bricks.png), грузится при первой отрисовке.
+    // Подсказки заведомо короче ширины панели: многоточие в конце строки читается
+    // как «разработчик не померил».
+    private final static String[] HINTS = {
+        "WASD, края, колесо — камера",
+        "ЛКМ — выбрать, ПКМ — приказ",
+        "F1 — отладка, Esc — выход"
+    };
 
-    // Y-координата верха области под мини-картой: кнопки и информация о выбранном
-    // объекте выводятся ниже этой границы, чтобы не залезать на мини-карту.
+    // Классы юнитов, по которым ядро хранит чемпионов. Порядок строк таблицы
+    // фиксирован, чтобы карточка не «прыгала» между партиями; фитнесс сохранённой
+    // сети читается из конкретного слота ядра — те же числа, что и раньше.
+    private final static NetRow[] NET_ROWS = {
+        new NetRow("Мечник", UnitSwordman.class, BuildingCore::getNetSwordmanFit),
+        new NetRow("Лучник", UnitArcher.class, BuildingCore::getNetArcherFit),
+        new NetRow("Щитовик", UnitShieldman.class, BuildingCore::getNetShieldmanFit),
+        new NetRow("Жрец", UnitPriest.class, BuildingCore::getNetPriestFit),
+        new NetRow("Разведчик", UnitScout.class, BuildingCore::getNetScoutFit)
+    };
+
+    private final MiniMap miniMap = new MiniMap();                            // Мини-карта в верхней части панели.
+    private final ArrayList<Standing> standings = new ArrayList<Standing>();  // Сводка по фракциям.
+    private final Rectangle exitBounds = new Rectangle();
+    private final Rectangle debugBounds = new Rectangle();
+    private final Rectangle buttonsRect = new Rectangle();
+    private final Rectangle standingsRect = new Rectangle();
+    private final Rectangle infoRect = new Rectangle();
+    private final Rectangle hintsRect = new Rectangle();
+    private final Color tmpColor = new Color();
+
+    private Texture brickTexture;                                             // Бесшовная белая кладка (assets/bricks.png), грузится при первой отрисовке.
+    private float standingsAge = Float.MAX_VALUE;                             // Время с последнего пересчёта сводки.
+
+    // ------------------------------------------------------------------ геометрия
+
+    // Y-координата верха области под мини-картой: всё остальное выводится ниже неё.
     public static float GetBelowMinimapTop()
     {
         return MiniMap.GetBelowTop();
     }
 
+    // Мини-карта командной панели (отриска и обработка кликов).
+    public MiniMap GetMiniMap()
+    {
+        return miniMap;
+    }
+
+    // Прямоугольник кнопки выхода (пересчитывается под текущий размер экрана).
+    public Rectangle GetExitBounds()
+    {
+        layoutButtons();
+        return new Rectangle(exitBounds.x, exitBounds.y, exitBounds.width, exitBounds.height);
+    }
+
+    // Прямоугольник кнопки-переключателя «Режим отладки».
+    public Rectangle GetDebugBounds()
+    {
+        layoutButtons();
+        return new Rectangle(debugBounds.x, debugBounds.y, debugBounds.width, debugBounds.height);
+    }
+
+    // Кнопки встают в один ряд под мини-картой: два столбца вместо двух этажей
+    // освобождают место под сводку и карточку выбранного объекта.
+    private void layoutButtons()
+    {
+        float y = GetBelowMinimapTop() - SECTION_GAP - BUTTON_HEIGHT;
+        float width = GameWorld.COMMAND_PANEL_WIDTH - PADDING * 2f - BUTTONS_GAP;
+        float exitWidth = Math.round(width * 0.34f);
+
+        exitBounds.set(PADDING, y, exitWidth, BUTTON_HEIGHT);
+        debugBounds.set(PADDING + exitWidth + BUTTONS_GAP, y, width - exitWidth, BUTTON_HEIGHT);
+        buttonsRect.set(PADDING, y, GameWorld.COMMAND_PANEL_WIDTH - PADDING * 2f, BUTTON_HEIGHT);
+    }
+
+    private void layoutStandings()
+    {
+        layoutButtons();
+        float top = buttonsRect.y - SECTION_GAP;
+        // Шапка секции + строка колонок + строки фракций.
+        float height = STANDINGS_HEADER + Math.max(1, standings.size()) * STANDING_ROW;
+        standingsRect.set(PADDING, top - height, GameWorld.COMMAND_PANEL_WIDTH - PADDING * 2f, height);
+    }
+
+    // Карточка выбранного объекта занимает всё между сводкой и подсказками: список
+    // умещается целиком или обрезается по границе карточки, а не уходит за край экрана.
+    private void layoutInfo()
+    {
+        layoutStandings();
+        // Верхний и нижний поля карточки: строки шрифта занимают место ниже своей y,
+        // поэтому без нижнего поля последняя подсказка вылезает за край плашки.
+        float hintsHeight = 12f + HINTS.length * HINT_ROW + 8f;
+        hintsRect.set(PADDING, PADDING, GameWorld.COMMAND_PANEL_WIDTH - PADDING * 2f, hintsHeight);
+
+        float top = standingsRect.y - SECTION_GAP;
+        float bottom = hintsRect.y + hintsRect.height + SECTION_GAP;
+        infoRect.set(PADDING, bottom, GameWorld.COMMAND_PANEL_WIDTH - PADDING * 2f, Math.max(60f, top - bottom));
+    }
+
+    // -------------------------------------------------------------- отрисовка слоёв
+
     // Отрисовывает фон командной панели: бесшовная белая кирпичная кладка замощает
-    // её область экрана (мир там не рисуется). Крайние плитки обрезаются исходным
-    // прямоугольником текстуры, а не квадом: узор продолжается через границу плитки,
-    // поэтому швов нет ни на стыках тайлов, ни на краях панели.
+    // её область экрана, поверх идёт затемняющая вуаль — по светлой кладке тёмные
+    // плашки читаются как выбитые в камне, а светлый текст на них не спорит с фоном.
+    // Крайние плитки обрезаются исходным прямоугольником текстуры, а не квадом:
+    // узор продолжается через границу плитки, поэтому швов нет ни на стыках тайлов,
+    // ни на краях панели.
     public void Show(SpriteBatch batch)
     {
         if (brickTexture == null)
@@ -72,119 +192,653 @@ public class CommandPanel
                         0, texHeight - srcHeight, srcWidth, srcHeight, false, false);
             }
         }
+
+        UiTheme.rect(batch, 0, 0, GameWorld.COMMAND_PANEL_WIDTH, height, UiTheme.SCRIM);
+        UiTheme.rect(batch, GameWorld.COMMAND_PANEL_WIDTH - 2f, 0, 2f, height,
+                UiTheme.withAlpha(UiTheme.EDGE, 0.5f, tmpColor));
+
+        // Тень на поле: без неё панель выглядит наклейкой поверх карты.
+        batch.setColor(UiTheme.SHADOW);
+        batch.draw(UiTheme.edgeShadow((int) PANEL_SHADOW_WIDTH),
+                GameWorld.COMMAND_PANEL_WIDTH, 0, PANEL_SHADOW_WIDTH, height);
+        batch.setColor(Color.WHITE);
     }
 
-    // Мини-карта командной панели (отриска и обработка кликов).
-    public MiniMap GetMiniMap()
+    // Мини-карта в верхней части панели.
+    public void ShowMinimap(SpriteBatch batch, GameWorld world, Rectangle visibleWorld, BattleObject selected)
     {
-        return miniMap;
+        miniMap.Show(batch, world, visibleWorld, selected);
     }
 
-    // Мини-карта в верхней части панели: юниты — одна точка, строения — четыре точки, цвет по фракции.
-    public void ShowMinimap(ShapeRenderer shapeRenderer, GameWorld world, Rectangle visibleWorld)
+    // Кнопки панели. pressedBounds — прямоугольник кнопки под нажатой левой кнопкой
+    // мыши (null, если нигде): нажатие видно в тот же кадр, а не только по результату.
+    public void ShowControls(SpriteBatch batch, Rectangle pressedBounds)
     {
-        miniMap.Show(shapeRenderer, world, visibleWorld);
+        layoutButtons();
+        float mouseX = Gdx.input.getX();
+        float mouseY = Gdx.graphics.getHeight() - Gdx.input.getY();
+
+        UiWidgets.button(batch, GameFonts.body(), exitBounds, "Выход", mouseX, mouseY,
+                pressedBounds != null && pressedBounds.overlaps(exitBounds), UiTheme.HP_LOW);
+        UiWidgets.button(batch, GameFonts.body(), debugBounds, DebugCaption(), mouseX, mouseY,
+                pressedBounds != null && pressedBounds.overlaps(debugBounds),
+                GameWorld.getDebugMode() ? UiTheme.HP_HIGH : UiTheme.LABEL);
     }
 
-    // Отображает на панели информацию о выделенном объекте.
-    public void ShowUnitInfo(SpriteBatch batch, BitmapFont font, BattleObject selected, GameWorld world)
+    // Подпись кнопки отладки: состояние написано прямо на кнопке, потому что по
+    // одному лишь цвету различить «вкл» и «выкл» на скриншоте невозможно.
+    private String DebugCaption()
     {
-        if (selected == null)
+        return GameWorld.getDebugMode() ? "Отладка: вкл" : "Отладка: выкл";
+    }
+
+    // Сводка по фракциям: чьё ядро живо, сколько сил на поле, какой фитнесс и
+    // поколение достигнуты. Заменяет догадки о том, кто сейчас выигрывает.
+    public void ShowStandings(SpriteBatch batch, GameWorld world, float delta)
+    {
+        standingsAge += delta;
+        if (standingsAge >= REBUILD_STANDINGS_PERIOD)
+        {
+            standingsAge = 0f;
+            RebuildStandings(world);
+        }
+
+        layoutStandings();
+        UiWidgets.card(batch, standingsRect.x, standingsRect.y, standingsRect.width, standingsRect.height);
+
+        BitmapFont font = GameFonts.small();
+        BitmapFont titleFont = GameFonts.title();
+        float x = standingsRect.x + 6f;
+        float right = standingsRect.x + standingsRect.width - 8f;
+
+        // Отступы считаются от ВЕРХА строки: font.draw ставит текст ниже y, поэтому
+        // «y минус 26» — это не зазор, а половина следующей строки, и строки ползут
+        // друг на друга.
+        float titleY = standingsRect.y + standingsRect.height - 14f;
+        UiWidgets.sectionTitle(batch, titleFont, x + 2f, titleY, "Фракции", UiTheme.ACCENT);
+
+        // Шапка колонок: без неё «17» и «G7» неотличимы друг от друга. Заголовки
+        // выровнены по правому краю своих значений — иначе подпись уезжает от числа.
+        float headerY = titleY - GameFonts.heightOf(titleFont) - 12f;
+        drawStandingColumns(batch, font, x, right, headerY);
+
+        float y = headerY - GameFonts.heightOf(font) - 12f;
+        for (int i = 0; i < standings.size(); i++)
+        {
+            drawStanding(batch, font, standings.get(i), x, right, y);
+            y -= STANDING_ROW;
+        }
+    }
+
+    // Строка заголовков колонок значений и разделитель под ней.
+    private void drawStandingColumns(SpriteBatch batch, BitmapFont font, float x, float right, float y)
+    {
+        font.setColor(UiTheme.LABEL);
+        drawValue(batch, font, "фит", UiTheme.LABEL, fitColumn(right), y);
+        drawValue(batch, font, "сил", UiTheme.LABEL, forcesColumn(right), y);
+        drawValue(batch, font, "пок", UiTheme.LABEL, right, y);
+        font.setColor(Color.WHITE);
+
+        UiWidgets.divider(batch, x, y - GameFonts.heightOf(font) - 5f, right - x);
+    }
+
+    // Одна строка сводки: значок и имя фракции, затем значения по правым краям колонок.
+    private void drawStanding(SpriteBatch batch, BitmapFont font, Standing standing, float x, float right, float y)
+    {
+        float centerY = y - GameFonts.heightOf(font) * 0.32f;
+
+        UiWidgets.factionDot(batch, x + 5f, centerY, 8f, standing.faction.getColor());
+        font.setColor(standing.coreAlive ? UiTheme.TITLE : UiTheme.HP_LOW);
+        font.draw(batch, UiWidgets.fitText(font, standing.faction.getName(), STANDING_NAME), x + STANDING_NAME_INDENT, y);
+        font.setColor(Color.WHITE);
+
+        drawValue(batch, font, String.valueOf(standing.fit),
+                standing.fit > 0 ? UiTheme.VALUE : UiTheme.LABEL, fitColumn(right), y);
+
+        // Без живых юнитов фракция ещё держится на башнях — показываем сумму.
+        int forces = standing.units + standing.towers;
+        drawValue(batch, font, String.valueOf(forces),
+                standing.units > 0 ? UiTheme.VALUE : UiTheme.LABEL, forcesColumn(right), y);
+
+        String generation = standing.generation > 0 ? "G" + standing.generation : "—";
+        drawValue(batch, font, generation,
+                standing.generation > 1 ? UiTheme.ACCENT : UiTheme.LABEL, right, y);
+    }
+
+    // Число по правому краю своей колонки.
+    private void drawValue(SpriteBatch batch, BitmapFont font, String value, Color color, float right, float y)
+    {
+        font.setColor(color);
+        font.draw(batch, value, right - GameFonts.widthOf(font, value), y);
+        font.setColor(Color.WHITE);
+    }
+
+    private float fitColumn(float right)
+    {
+        return right - STANDING_FIT_COLUMN;
+    }
+
+    private float forcesColumn(float right)
+    {
+        return right - STANDING_FORCES_COLUMN;
+    }
+
+    // Карточка выбранного объекта.
+    public void ShowSelection(SpriteBatch batch, BattleObject selected, GameWorld world)
+    {
+        layoutInfo();
+        // Полоса целиком, а не «по содержимому»: структура панели не должна прыгать
+        // при каждом клике, иначе взгляд каждый раз ищет, куда делась сводка.
+        UiWidgets.card(batch, infoRect.x, infoRect.y, infoRect.width, infoRect.height);
+        float left = infoRect.x + 8f;
+        float right = infoRect.x + infoRect.width - 8f;
+
+        if (selected == null || selected.IsDead())
+        {
+            drawEmptyInspector(batch);
+            return;
+        }
+
+        float contentBottom;
+        if (selected instanceof BuildingCore)
+        {
+            contentBottom = ShowCoreInfo(batch, (BuildingCore) selected, world, left, right);
+        }
+        else if (selected instanceof BuildingTower)
+        {
+            contentBottom = ShowTowerInfo(batch, (BuildingTower) selected, world, left, right);
+        }
+        else if (selected instanceof BattleUnitCommon)
+        {
+            contentBottom = ShowUnitStats(batch, (BattleUnitCommon) selected, world, left, right);
+        }
+        else
         {
             return;
         }
 
-        // Уменьшаем масштаб шрифта, чтобы текст помещался в панель.
-        float prevScaleX = font.getData().scaleX;
-        float prevScaleY = font.getData().scaleY;
-        font.getData().setScale(0.6f);
-        prevFontColor.set(font.getColor());
-        font.setColor(TEXT_COLOR);
-
-        float x = 15f;
-        float lineHeight = 22f;
-        // Выводим информацию под мини-картой, ниже блока кнопок Exit и «Отладка»,
-        // чтобы текст не залезал на мини-карту.
-        float y = GetBelowMinimapTop() - BUTTONS_BLOCK_HEIGHT;
-
-        if (selected instanceof BuildingCore)
-        {
-            ShowCoreInfo(batch, font, (BuildingCore) selected, world, x, y, lineHeight);
-        }
-        else if (selected instanceof BuildingTower)
-        {
-            ShowTowerInfo(batch, font, (BuildingTower) selected, x, y, lineHeight);
-        }
-        else if (selected instanceof BattleUnitCommon)
-        {
-            ShowUnitStats(batch, font, (BattleUnitCommon) selected, world, x, y, lineHeight);
-        }
-
-        font.getData().setScale(prevScaleX, prevScaleY);
-        font.setColor(prevFontColor);
+        drawPortrait(batch, selected, contentBottom);
+        drawInspectorFooter(batch, selected, left, right);
     }
 
-    // Информация о выделенном юните: класс, фракция, команда, здоровье,
-    // фитнесс, действие, окружение и значения сенсоров.
-    private void ShowUnitStats(SpriteBatch batch, BitmapFont font, BattleUnitCommon unit, GameWorld world, float x, float y, float lineHeight)
+    // Портрет выбранного объекта: карточка башни — три строки, и без рисунка под ними
+    // повисала бы пустая тёмная полоса. Текстура та же, что на поле, поэтому портрет
+    // заодно подтверждает, что выбран именно тот спрайт, который игрок видел.
+    private void drawPortrait(SpriteBatch batch, BattleObject object, float contentBottom)
     {
-        font.draw(batch, "Класс: " + unit.GetClassName(), x, y);
-        font.draw(batch, FractionLine(unit), x, y - lineHeight);
-        font.draw(batch, TeamLine(unit), x, y - lineHeight * 2);
-        font.draw(batch, "Здоровье: " + unit.getHealth() + " / " + unit.getMaxHealth(), x, y - lineHeight * 3);
-        font.draw(batch, "Фитнесс: " + unit.getFit(), x, y - lineHeight * 4);
-        font.draw(batch, "Действие: " + ActionName(unit), x, y - lineHeight * 5);
-        font.draw(batch, "Застревание: " + Math.round(unit.getStuck()), x, y - lineHeight * 6);
-        font.draw(batch, "Союзников рядом: " + world.CountAllies(unit, unit.getSightRange()), x, y - lineHeight * 7);
-        font.draw(batch, "Врагов рядом: " + world.CountEnemies(unit, unit.getSightRange()), x, y - lineHeight * 8);
+        Texture texture = object.getMainTexture();
+        if (texture == null)
+        {
+            return;
+        }
 
-        // Цель юнита (если задана).
+        float bottom = infoRect.y + INSPECTOR_FOOTER + 10f;
+        float available = contentBottom - bottom;
+        if (available < PORTRAIT_MIN_ROOM)
+        {
+            return;
+        }
+
+        float size = Math.min(available - 20f, PORTRAIT_SIZE);
+        size = Math.min(size, infoRect.width - 46f);
+        float centerX = infoRect.x + infoRect.width / 2f;
+        float centerY = bottom + available / 2f;
+
+        // Пропорции спрайта сохранены, рамка повторяет их: квадратная плашка под
+        // нестандартную текстуру превратила бы её в растянутую колоду.
+        float scale = Math.min(size / texture.getWidth(), size / texture.getHeight());
+        float drawWidth = texture.getWidth() * scale;
+        float drawHeight = texture.getHeight() * scale;
+
+        UiWidgets.card(batch, centerX - drawWidth / 2f - 10f, centerY - drawHeight / 2f - 10f,
+                drawWidth + 20f, drawHeight + 20f, UiTheme.CARD_ALT, UiTheme.EDGE_SOFT);
+        batch.setColor(Color.WHITE);
+        batch.draw(texture, centerX - drawWidth / 2f, centerY - drawHeight / 2f, drawWidth, drawHeight);
+    }
+
+    // Пустое состояние инспектора: кольцо-мишень, подпись и сводка боя. Длинная тёмная
+    // полоса без содержимого выглядит сломанной, а эти строки отвечают на единственный
+    // вопрос игрока без выбранного объекта — «что вообще происходит на поле».
+    private void drawEmptyInspector(SpriteBatch batch)
+    {
+        BitmapFont font = GameFonts.body();
+        BitmapFont hint = GameFonts.small();
+        float centerX = infoRect.x + infoRect.width / 2f;
+        float left = infoRect.x + 10f;
+        float width = infoRect.width - 20f;
+        float ringSize = 92f;
+
+        int units = 0;
+        int towers = 0;
+        int cores = 0;
+        int generation = 0;
+        for (int i = 0; i < standings.size(); i++)
+        {
+            Standing standing = standings.get(i);
+            units += standing.units;
+            towers += standing.towers;
+            if (standing.coreAlive)
+            {
+                cores++;
+            }
+            generation = Math.max(generation, standing.generation);
+        }
+
+        String title = "Никого не выбрано";
+        String caption = "Кликните юнита или здание";
+        float summaryHeight = SUMMARY_ROWS * STAT_ROW;
+        float blockHeight = ringSize + 18f + GameFonts.heightOf(font) + 6f
+                + GameFonts.heightOf(hint) + 20f + summaryHeight;
+        float blockTop = infoRect.y + infoRect.height / 2f + blockHeight / 2f;
+
+        batch.setColor(UiTheme.withAlpha(UiTheme.ACCENT, 0.35f, tmpColor));
+        batch.draw(UiTheme.ring(96), centerX - ringSize / 2f, blockTop - ringSize, ringSize, ringSize);
+        batch.setColor(UiTheme.withAlpha(UiTheme.ACCENT, 0.22f, tmpColor));
+        batch.draw(UiTheme.circle(18), centerX - 9f, blockTop - ringSize - 14f, 18f, 18f);
+        batch.setColor(Color.WHITE);
+
+        float titleY = blockTop - ringSize - 18f;
+        font.setColor(UiTheme.TITLE);
+        font.draw(batch, title, centerX - GameFonts.widthOf(font, title) / 2f, titleY);
+        font.setColor(Color.WHITE);
+
+        // Подпись мелким шрифтом: в 20 px она шире карточки и лезет за её край.
+        hint.setColor(UiTheme.LABEL);
+        hint.draw(batch, caption, centerX - GameFonts.widthOf(hint, caption) / 2f,
+                titleY - GameFonts.heightOf(font) - 6f);
+        hint.setColor(Color.WHITE);
+
+        float dividerY = titleY - GameFonts.heightOf(font) - 6f - GameFonts.heightOf(hint) - 12f;
+        UiWidgets.divider(batch, left, dividerY, width);
+
+        float y = dividerY - 20f;
+        y = SummaryRow(batch, hint, left, y, width, "Юнитов в бою", String.valueOf(units), UiTheme.VALUE);
+        y = SummaryRow(batch, hint, left, y, width, "Башен", String.valueOf(towers), UiTheme.VALUE);
+        y = SummaryRow(batch, hint, left, y, width, "Живых ядер", String.valueOf(cores),
+                cores > 0 ? UiTheme.HP_HIGH : UiTheme.HP_LOW);
+        SummaryRow(batch, hint, left, y, width, "Поколение", String.valueOf(generation), UiTheme.ACCENT);
+    }
+
+    // Строка сводки: метка слева, значение справа, шаг как у карточки юнита.
+    private float SummaryRow(SpriteBatch batch, BitmapFont font, float x, float y, float width,
+                             String label, String value, Color valueColor)
+    {
+        UiWidgets.statRow(batch, font, x, y, width, label, value, valueColor);
+        return y - STAT_ROW;
+    }
+
+    // Служебная строка внизу инспектора: позиция объекта в мире. Короткие карточки
+    // (башня, ядро) оставляли бы под собой пустоту, а координаты на большой карте
+    // иначе сверяют только по мини-карте.
+    private void drawInspectorFooter(SpriteBatch batch, BattleObject object, float left, float right)
+    {
+        BitmapFont font = GameFonts.small();
+        float y = infoRect.y + 16f;
+        UiWidgets.divider(batch, left, y + GameFonts.heightOf(font) + 6f, right - left);
+
+        String position = "X " + Math.round(object.getX()) + "  ·  Y " + Math.round(object.getY());
+        font.setColor(UiTheme.LABEL);
+        font.draw(batch, position, left, y);
+        font.setColor(UiTheme.EDGE_SOFT);
+        String size = Math.round(object.getWidth()) + "×" + Math.round(object.getHeight());
+        font.draw(batch, size, right - GameFonts.widthOf(font, size), y);
+        font.setColor(Color.WHITE);
+    }
+
+    // Подсказки по управлению внизу панели: в прототипе нет меню, где их можно
+    // найти, поэтому они всегда на виду.
+    public void ShowHints(SpriteBatch batch)
+    {
+        layoutInfo();
+        // Плашка под текстом: по кладке тонкая серая строка разбирается только вблизи.
+        UiWidgets.card(batch, hintsRect.x, hintsRect.y, hintsRect.width, hintsRect.height);
+        BitmapFont font = GameFonts.small();
+        float y = hintsRect.y + hintsRect.height - 12f;
+
+        font.setColor(UiTheme.LABEL);
+        for (int i = 0; i < HINTS.length; i++)
+        {
+            font.draw(batch, UiWidgets.fitText(font, HINTS[i], hintsRect.width - 20f), hintsRect.x + 10f, y);
+            y -= HINT_ROW;
+        }
+        font.setColor(Color.WHITE);
+    }
+
+    // ------------------------------------------------------------------ содержимое
+
+    // Информация о выделенном юните: класс, фракция, здоровье, фитнесс, приказ,
+    // окружение и значения сенсоров.
+    private float ShowUnitStats(SpriteBatch batch, BattleUnitCommon unit, GameWorld world, float x, float right)
+    {
+        float width = right - x;
+        float y = DrawHeader(batch, unit, x, right, width);
+
+        y = DrawHealthRow(batch, unit, x, width, y);
+
+        UiWidgets.divider(batch, x, y + 8f, width);
+        y -= 14f;
+
+        BitmapFont font = GameFonts.body();
+        y = StatRow(batch, font, x, y, width, "Фитнесс", String.valueOf(unit.getFit()), UiTheme.ACCENT);
+        y = StatRow(batch, font, x, y, width, "Поколение", String.valueOf(unit.getGenerationNumber()), UiTheme.TITLE);
+        y = StatRow(batch, font, x, y, width, "Действие", ActionName(unit), UiTheme.TITLE);
+        // Счётчик застревания — метрика обучения, игроку она ничего не говорит,
+        // поэтому вне режима отладки строка уступает место полезным данным.
+        if (GameWorld.getDebugMode())
+        {
+            y = StatRow(batch, font, x, y, width, "Застревание", String.valueOf(Math.round(unit.getStuck())),
+                    unit.getStuck() > BattleUnitCommon.STUCK_THRESHOLD * 0.5f ? UiTheme.HP_LOW : UiTheme.VALUE);
+        }
+        y = StatRow(batch, font, x, y, width, "Союзников рядом",
+                String.valueOf(world.CountAllies(unit, unit.getSightRange())), UiTheme.VALUE);
+        y = StatRow(batch, font, x, y, width, "Врагов рядом",
+                String.valueOf(world.CountEnemies(unit, unit.getSightRange())), UiTheme.HP_LOW);
+
         BattleObject target = unit.getTargetObject();
         if (target != null)
         {
-            font.draw(batch, "Цель: " + TargetName(target), x, y - lineHeight * 9);
+            y = StatRow(batch, font, x, y, width, "Цель", TargetLabel(target),
+                target.IsEnemy(unit) ? UiTheme.HP_LOW : UiTheme.HP_HIGH);
         }
 
-        // Значения сенсоров юнита.
-        font.draw(batch, "Сенсоры:", x, y - lineHeight * 10);
+        return DrawSensors(batch, unit, world, x, right, y);
+    }
+
+    // Строка метрика/значение с вертикальным шагом (возвращает Y следующей строки).
+    // За нижний край карточки строка не уходит: на низком окне список длиннее места,
+    // а лезть на подсказки хуже, чем не показать последние две метрики.
+    private float StatRow(SpriteBatch batch, BitmapFont font, float x, float y, float width,
+                          String label, String value, Color valueColor)
+    {
+        if (y - GameFonts.heightOf(font) < infoRect.y + INSPECTOR_FOOTER)
+        {
+            return y;
+        }
+        UiWidgets.statRow(batch, font, x, y, width, label, value, valueColor);
+        return y - STAT_ROW;
+    }
+
+    // Заголовок карточки: имя объекта и строка команды с значком фракции под ним.
+    // Возвращает Y следующей строки.
+    private float DrawHeader(SpriteBatch batch, BattleObject object, float x, float right, float width)
+    {
+        BitmapFont title = GameFonts.title();
+        BitmapFont small = GameFonts.small();
+        float top = infoRect.y + infoRect.height - 24f;
+        String name = ClassName(object);
+
+        // Значок фракции живёт на строке команды, поэтому заголовок занимает всю
+        // ширину. Длинное имя («Сторожевая башня») в заголовочный кегль не влезает,
+        // а многоточие в названии читается как обрезанный баг — отступаем на основной.
+        BitmapFont head = GameFonts.widthOf(title, name) <= width ? title : GameFonts.body();
+
+        String factionName = FractionName(object);
+
+        head.setColor(UiTheme.TITLE);
+        head.draw(batch, UiWidgets.fitText(head, name, width), x, top);
+        head.setColor(Color.WHITE);
+
+        float subY = top - GameFonts.heightOf(head) - 4f;
+        if (object.getFraction() != null && !TeamLine(object).contains(factionName))
+        {
+            Color color = object.getFraction().getColor();
+            float textX = right - GameFonts.widthOf(small, factionName);
+            UiWidgets.factionDot(batch, textX - 8f, subY - GameFonts.heightOf(small) * 0.32f, 9f, color);
+            small.setColor(color);
+            small.draw(batch, factionName, textX, subY);
+            small.setColor(Color.WHITE);
+        }
+
+        small.setColor(UiTheme.LABEL);
+        small.draw(batch, TeamLine(object), x, subY);
+        small.setColor(Color.WHITE);
+        return subY - GameFonts.heightOf(small) - 10f;
+    }
+
+    // Полоса здоровья с числами: цвет сразу говорит о состоянии, числа оставляют точность.
+    private float DrawHealthRow(SpriteBatch batch, BattleObject object, float x, float width, float y)
+    {
+        float ratio = object.getMaxHealth() > 0 ? (float) object.getHealth() / object.getMaxHealth() : 0f;
+        UiTheme.healthColor(ratio, tmpColor);
+
+        BitmapFont font = GameFonts.body();
+        float textHeight = GameFonts.heightOf(font);
+        font.setColor(UiTheme.LABEL);
+        font.draw(batch, "Здоровье", x, y);
+        font.setColor(tmpColor);
+        String value = object.getHealth() + " / " + object.getMaxHealth();
+        font.draw(batch, value, x + width - GameFonts.widthOf(font, value), y);
+        font.setColor(Color.WHITE);
+
+        // Полоса под строкой, а не сквозь неё: y — верх текста, строка занимает
+        // [y - высота, y], и прежние y - 20 хватало ровно середину букв.
+        float barTop = y - textHeight - 8f;
+        UiWidgets.bar(batch, x, barTop - HEALTH_BAR, width, HEALTH_BAR, ratio, tmpColor);
+        return barTop - HEALTH_BAR - 12f;
+    }
+
+    // Сенсоры в две колонки с микрощупом значения: список из ~30 пунктов столбцом
+    // не помещается ни в один разумный экран, а в две колонки — почти всегда да.
+    // Возвращает Y первой свободной строки под списком.
+    private float DrawSensors(SpriteBatch batch, BattleUnitCommon unit, GameWorld world, float x, float right, float y)
+    {
+        BitmapFont font = GameFonts.small();
+        float bottom = infoRect.y + INSPECTOR_FOOTER;
+        float titleY = y - 6f;
+        // Если от заголовка до первой строки не остаётся места, секция не рисуется
+        // вовсе: обрезанная подпись «Сенсоры» выглядит как ошибка вёрстки.
+        if (titleY - GameFonts.heightOf(font) * 2f < bottom)
+        {
+            return y;
+        }
+        UiWidgets.sectionTitle(batch, font, x, titleY, "Сенсоры", UiTheme.ACCENT);
+
+        // Разделитель — под строкой заголовка, а не через неё: y здесь верх текста,
+        // строка занимает [y - высота, y].
+        float dividerY = titleY - GameFonts.heightOf(font) - 5f;
+        UiWidgets.divider(batch, x, dividerY, right - x);
+        y = dividerY - 7f;
+
         ArrayList<SensorCommon> sensors = unit.CreateSensors();
+        float columnWidth = (right - x - 10f) / 2f;
+        float rowHeight = 17f;
+        float lastRowY = y;
+
         for (int i = 0; i < sensors.size(); i++)
         {
+            float rowY = y - (i / 2) * rowHeight;
+            if (rowY < bottom)
+            {
+                // Ниже карточки сенсоры не уходят: остаток просто не рисуем.
+                return lastRowY - rowHeight;
+            }
+            lastRowY = rowY;
+
             SensorCommon sensor = sensors.get(i);
             int value = sensor.CheckSensor(unit, world);
-            font.draw(batch, sensor.GetName() + ": " + value, x, y - lineHeight * (11 + i));
+            float cellX = x + (i % 2) * (columnWidth + 10f);
+
+            font.setColor(UiTheme.LABEL);
+            font.draw(batch, UiWidgets.fitText(font, sensor.GetName(), columnWidth - 28f), cellX, rowY);
+
+            String text = String.valueOf(value);
+            font.setColor(value > 0 ? UiTheme.VALUE : UiTheme.EDGE_SOFT);
+            font.draw(batch, text, cellX + columnWidth - GameFonts.widthOf(font, text), rowY);
+            font.setColor(Color.WHITE);
+
+            UiTheme.rect(batch, cellX, rowY - 5f, columnWidth, 2f,
+                    UiTheme.withAlpha(UiTheme.EDGE_SOFT, 0.45f, tmpColor));
+            UiTheme.rect(batch, cellX, rowY - 5f, columnWidth * Math.max(0f, Math.min(1f, value / 100f)), 2f,
+                    UiTheme.withAlpha(UiTheme.ACCENT, 0.85f, tmpColor));
         }
+
+        return lastRowY - rowHeight;
     }
 
-    // Информация о выделенном ядре: класс, фракция, команда, здоровье, лучший фитнесс
-    // живых юнитов и фитнесс сохранённых нейросетей.
-    private void ShowCoreInfo(SpriteBatch batch, BitmapFont font, BuildingCore core, GameWorld world, float x, float y, float lineHeight)
+    // Информация о выделенном ядре: здоровье и по классу юнитов — лучший фитнесс
+    // в бою рядом с фитнессом сохранённой сети.
+    private float ShowCoreInfo(SpriteBatch batch, BuildingCore core, GameWorld world, float x, float right)
     {
-        font.draw(batch, "Класс: " + core.GetClassName(), x, y);
-        font.draw(batch, FractionLine(core), x, y - lineHeight);
-        font.draw(batch, TeamLine(core), x, y - lineHeight * 2);
-        font.draw(batch, "Здоровье: " + core.getHealth() + " / " + core.getMaxHealth(), x, y - lineHeight * 3);
-        font.draw(batch, "Лучший фитнесс:", x, y - lineHeight * 5);
-        font.draw(batch, "Мечник: " + BestFit(world, UnitSwordman.class, core.getFraction()), x, y - lineHeight * 6);
-        font.draw(batch, "Лучник: " + BestFit(world, UnitArcher.class, core.getFraction()), x, y - lineHeight * 7);
-        font.draw(batch, "Щитовик: " + BestFit(world, UnitShieldman.class, core.getFraction()), x, y - lineHeight * 8);
-        font.draw(batch, "Жрец: " + BestFit(world, UnitPriest.class, core.getFraction()), x, y - lineHeight * 9);
-        font.draw(batch, "Разведчик: " + BestFit(world, UnitScout.class, core.getFraction()), x, y - lineHeight * 10);
-        font.draw(batch, "Фитнесс ядра:", x, y - lineHeight * 12);
-        font.draw(batch, "Мечник: " + core.getNetSwordmanFit(), x, y - lineHeight * 13);
-        font.draw(batch, "Лучник: " + core.getNetArcherFit(), x, y - lineHeight * 14);
-        font.draw(batch, "Щитовик: " + core.getNetShieldmanFit(), x, y - lineHeight * 15);
-        font.draw(batch, "Жрец: " + core.getNetPriestFit(), x, y - lineHeight * 16);
-        font.draw(batch, "Разведчик: " + core.getNetScoutFit(), x, y - lineHeight * 17);
+        float width = right - x;
+        float y = DrawHeader(batch, core, x, right, width);
+        y = DrawHealthRow(batch, core, x, width, y);
+
+        UiWidgets.divider(batch, x, y + 10f, width);
+        y -= 8f;
+
+        BitmapFont font = GameFonts.body();
+        BitmapFont small = GameFonts.small();
+        UiWidgets.sectionTitle(batch, font, x, y, "Чемпионы", UiTheme.ACCENT);
+
+        // Шапки колонок — на той же строке, что и заголовок: отдельная строка под
+        // подписи стоила бы ещё двадцати пикселей, а на низком окне их негде взять.
+        float savedColumn = right;
+        float aliveColumn = right - 62f;
+        float captionY = y - (GameFonts.heightOf(font) - GameFonts.heightOf(small)) / 2f;
+        small.setColor(UiTheme.LABEL);
+        small.draw(batch, "в бою", aliveColumn - GameFonts.widthOf(small, "в бою"), captionY);
+        small.draw(batch, "в файле", savedColumn - GameFonts.widthOf(small, "в файле"), captionY);
+        small.setColor(Color.WHITE);
+
+        float bottom = infoRect.y + INSPECTOR_FOOTER;
+        float rowY = y - 28f;
+        for (int i = 0; i < NET_ROWS.length; i++)
+        {
+            NetRow row = NET_ROWS[i];
+            if (rowY < bottom)
+            {
+                return rowY;
+            }
+
+            int bestFit = BestFit(world, row.unitClass, core.getFraction());
+            int savedFit = row.savedFit.applyAsInt(core);
+
+            font.setColor(UiTheme.LABEL);
+            font.draw(batch, row.caption, x, rowY);
+
+            font.setColor(bestFit > 0 ? UiTheme.VALUE : UiTheme.EDGE_SOFT);
+            String alive = String.valueOf(bestFit);
+            font.draw(batch, alive, aliveColumn - GameFonts.widthOf(font, alive), rowY);
+
+            font.setColor(savedFit > 0 ? UiTheme.ACCENT : UiTheme.EDGE_SOFT);
+            String saved = String.valueOf(savedFit);
+            font.draw(batch, saved, savedColumn - GameFonts.widthOf(font, saved), rowY);
+            font.setColor(Color.WHITE);
+
+            rowY -= 22f;
+        }
+
+        return rowY;
     }
 
-    // Информация о выделенной сторожевой башне: класс, фракция, команда, здоровье.
-    private void ShowTowerInfo(SpriteBatch batch, BitmapFont font, BuildingTower tower, float x, float y, float lineHeight)
+    // Информация о выделенной сторожевой башне: класс, здоровье, параметры автоатаки
+    // и кто сейчас в её радиусе. Без этих строк карточка здания — три строки текста
+    // над сотнями пикселей тёмной пустоты.
+    private float ShowTowerInfo(SpriteBatch batch, BuildingTower tower, GameWorld world, float x, float right)
     {
-        font.draw(batch, "Класс: " + tower.GetClassName(), x, y);
-        font.draw(batch, FractionLine(tower), x, y - lineHeight);
-        font.draw(batch, TeamLine(tower), x, y - lineHeight * 2);
-        font.draw(batch, "Здоровье: " + tower.getHealth() + " / " + tower.getMaxHealth(), x, y - lineHeight * 3);
+        float width = right - x;
+        float y = DrawHeader(batch, tower, x, right, width);
+        y = DrawHealthRow(batch, tower, x, width, y);
+
+        UiWidgets.divider(batch, x, y + 8f, width);
+        y -= 14f;
+
+        BitmapFont font = GameFonts.body();
+        y = StatRow(batch, font, x, y, width, "Урон", String.valueOf(BuildingTower.ATTACK_DAMAGE), UiTheme.VALUE);
+        y = StatRow(batch, font, x, y, width, "Радиус атаки", String.valueOf(BuildingTower.ATTACK_RANGE), UiTheme.VALUE);
+        y = StatRow(batch, font, x, y, width, "Перезарядка", Seconds(BuildingTower.ATTACK_INTERVAL), UiTheme.VALUE);
+        y = StatRow(batch, font, x, y, width, "Возрождение", Seconds(BuildingTower.RESPAWN_TIME), UiTheme.LABEL);
+
+        return ShowTowerTargets(batch, tower, world, x, right, y);
+    }
+
+    // Цели в радиусе атаки, ближние первыми — тот же выбор, который башня делает сама
+    // (BuildingTower.FindTarget). Игрок смотрит на башню, чтобы понять, прикрывает ли
+    // она что-нибудь, и «0 врагов» отвечает на этот вопрос не хуже списка.
+    private float ShowTowerTargets(SpriteBatch batch, BuildingTower tower, GameWorld world, float x, float right, float y)
+    {
+        BitmapFont font = GameFonts.small();
+        float width = right - x;
+        float titleY = y - 4f;
+        UiWidgets.sectionTitle(batch, font, x, titleY, "Цели в радиусе", UiTheme.HP_LOW);
+        float rowY = titleY - GameFonts.heightOf(font) - 10f;
+
+        ArrayList<BattleObject> targets = EnemiesInRange(tower, world);
+        if (targets.isEmpty())
+        {
+            font.setColor(UiTheme.LABEL);
+            font.draw(batch, "врагов нет", x + 12f, rowY);
+            font.setColor(Color.WHITE);
+            return rowY - TOWER_TARGET_ROW;
+        }
+
+        float bottom = infoRect.y + INSPECTOR_FOOTER;
+        for (int i = 0; i < targets.size() && i < TOWER_TARGET_ROWS; i++)
+        {
+            if (rowY - GameFonts.heightOf(font) < bottom)
+            {
+                break;
+            }
+            drawTargetRow(batch, font, targets.get(i), x, right, width, rowY);
+            rowY -= TOWER_TARGET_ROW;
+        }
+        return rowY;
+    }
+
+    // Одна строка списка целей: значок фракции, имя, оставшееся здоровье.
+    private void drawTargetRow(SpriteBatch batch, BitmapFont font, BattleObject target,
+                               float x, float right, float width, float y)
+    {
+        Color faction = target.getFraction() != null ? target.getFraction().getColor() : UiTheme.LABEL;
+        UiWidgets.factionDot(batch, x + 5f, y - GameFonts.heightOf(font) * 0.34f, 8f, faction);
+
+        font.setColor(UiTheme.VALUE);
+        font.draw(batch, UiWidgets.fitText(font, ClassName(target), width - 80f), x + 16f, y);
+
+        String health = target.getHealth() + "/" + target.getMaxHealth();
+        font.setColor(UiTheme.HP_LOW);
+        font.draw(batch, health, right - GameFonts.widthOf(font, health), y);
+        font.setColor(Color.WHITE);
+    }
+
+    // Живые враги башни в радиусе атаки, отсортированы по расстоянию (ближние первыми).
+    private ArrayList<BattleObject> EnemiesInRange(final BuildingTower tower, GameWorld world)
+    {
+        ArrayList<BattleObject> found = new ArrayList<BattleObject>();
+        for (PlacedObject object : world.GetUnits())
+        {
+            if (!(object instanceof BattleUnitCommon) || object.IsDead())
+            {
+                continue;
+            }
+
+            BattleObject candidate = (BattleObject) object;
+            if (tower.IsEnemy(candidate) && tower.GetDistance(candidate) <= BuildingTower.ATTACK_RANGE)
+            {
+                found.add(candidate);
+            }
+        }
+
+        Collections.sort(found, new Comparator<BattleObject>()
+        {
+            @Override
+            public int compare(BattleObject left, BattleObject right)
+            {
+                return Float.compare(tower.GetDistance(left), tower.GetDistance(right));
+            }
+        });
+        return found;
+    }
+
+    // Секунды службы: «1.0 c» и «3.0 мин» читаются быстрее, чем «180.0», и не
+    // заставляют игрока переводить такты в голове.
+    private static String Seconds(float seconds)
+    {
+        if (seconds < 60f)
+        {
+            return (Math.round(seconds * 10f) / 10f) + " c";
+        }
+        return (Math.round(seconds / 60f * 10f) / 10f) + " мин";
     }
 
     // Лучший фитнесс заданного класса юнитов указанной фракции (по живым юнитам).
@@ -198,17 +852,115 @@ public class CommandPanel
         return 0;
     }
 
-    // Что панель пишет фракции без команды: такая фракция играет сама за себя
-    // (Team.SameTeam), и молчать об этом нельзя — по пустому месту не отличить
-    // «команды нет» от «панель её не показывает».
-    private final static String NO_TEAM = "нет";
+    // Сводка пересобирается по таймеру, а не каждый кадр: юнитов на поле сотни,
+    // а цифры меняются заметно реже, чем рисуется кадр.
+    private void RebuildStandings(GameWorld world)
+    {
+        standings.clear();
+        for (PlacedObject object : world.GetUnits())
+        {
+            if (object.IsDead() || !(object instanceof BattleObject))
+            {
+                continue;
+            }
+            BattleObject battleObject = (BattleObject) object;
+            Fraction fraction = battleObject.getFraction();
+            if (fraction == null)
+            {
+                continue;
+            }
 
-    // Строка «Команда» для панели: имя команды (Team) фракции объекта, отдельной
-    // строкой под строкой «Фракция». Имя берётся у самой фракции
-    // (Fraction.getTeamName) — команда остаётся единственным владельцем отношения
-    // «свой-чужой», панель его только показывает.
-    // Возвращается ровно тот текст, который панель рисует, поэтому его можно
-    // проверить тестом без запуска отрисовки.
+            Standing standing = null;
+            for (int i = 0; i < standings.size(); i++)
+            {
+                if (standings.get(i).faction == fraction)
+                {
+                    standing = standings.get(i);
+                    break;
+                }
+            }
+            if (standing == null)
+            {
+                standing = new Standing(fraction);
+                standings.add(standing);
+            }
+
+            if (battleObject instanceof BuildingCore)
+            {
+                standing.coreAlive = true;
+            }
+            else if (battleObject instanceof BuildingTower)
+            {
+                standing.towers++;
+            }
+            else if (battleObject instanceof BattleUnitCommon)
+            {
+                BattleUnitCommon unit = (BattleUnitCommon) battleObject;
+                standing.units++;
+                standing.generation = Math.max(standing.generation, unit.getGenerationNumber());
+                standing.fit = Math.max(standing.fit, unit.getFit());
+            }
+        }
+
+        Collections.sort(standings, new Comparator<Standing>()
+        {
+            @Override
+            public int compare(Standing left, Standing right)
+            {
+                return Integer.compare(right.units + right.towers, left.units + left.towers);
+            }
+        });
+    }
+
+    // Одна фракция в сводке.
+    private static final class Standing
+    {
+        private final Fraction faction;
+        private int units;
+        private int towers;
+        private int generation;
+        private int fit;
+        private boolean coreAlive;
+
+        private Standing(Fraction faction)
+        {
+            this.faction = faction;
+        }
+    }
+
+    // Строка таблицы чемпионов ядра: подпись, класс юнита и способ прочитать
+    // фитнесс сохранённой сети этого класса.
+    private static final class NetRow
+    {
+        private final String caption;
+        private final Class<? extends BattleUnitCommon> unitClass;
+        private final ToIntFunction<BuildingCore> savedFit;
+
+        private NetRow(String caption, Class<? extends BattleUnitCommon> unitClass,
+                       ToIntFunction<BuildingCore> savedFit)
+        {
+            this.caption = caption;
+            this.unitClass = unitClass;
+            this.savedFit = savedFit;
+        }
+    }
+
+    // Название класса объекта: у зданий и юнитов свои методы, общий только здесь.
+    private static String ClassName(BattleObject object)
+    {
+        if (object instanceof BattleUnitCommon)
+        {
+            return ((BattleUnitCommon) object).GetClassName();
+        }
+        if (object instanceof BattleBuildingCommon)
+        {
+            return ((BattleBuildingCommon) object).GetClassName();
+        }
+        return object.getClass().getSimpleName();
+    }
+
+    // Фракция без команды играет сама за себя (Team.SameTeam), и молчать об этом
+    // нельзя: по пустому месту не отличить «команды нет» от «панель её не показывает».
     public static String TeamLine(BattleObject object)
     {
         Fraction fraction = object.getFraction();
@@ -221,7 +973,8 @@ public class CommandPanel
     }
 
     // Строка «Фракция» для панели: имя фракции объекта (команда — см. TeamLine).
-    // Возвращается ровно тот текст, который панель рисует.
+    // Возвращается ровно тот текст, который панель рисует, поэтому его можно
+    // проверить тестом без запуска отрисовки.
     public static String FractionLine(BattleObject object)
     {
         return "Фракция: " + FractionName(object);
@@ -234,7 +987,7 @@ public class CommandPanel
         {
             return object.getFraction().getName();
         }
-        return "Нет";
+        return NO_FACTION;
     }
 
     // Возвращает название выполняемого действия юнита или «—», если команд нет.
@@ -248,22 +1001,10 @@ public class CommandPanel
         return "—";
     }
 
-    // Возвращает краткое описание цели: класс, фракция и здоровье.
-    private String TargetName(BattleObject target)
+    // Краткое описание цели: класс, фракция и здоровье.
+    private String TargetLabel(BattleObject target)
     {
-        String className;
-        if (target instanceof BattleUnitCommon)
-        {
-            className = ((BattleUnitCommon) target).GetClassName();
-        }
-        else if (target instanceof BattleBuildingCommon)
-        {
-            className = ((BattleBuildingCommon) target).GetClassName();
-        }
-        else
-        {
-            className = target.getClass().getSimpleName();
-        }
-        return className + " (" + FractionName(target) + ", " + target.getHealth() + "/" + target.getMaxHealth() + " HP)";
+        return ClassName(target) + " (" + FractionName(target) + ", " + target.getHealth() + "/"
+                + target.getMaxHealth() + ")";
     }
 }

@@ -2,21 +2,34 @@ package ru.gigabyteartur.weights_of_war;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
-import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
-import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
-import ru.gigabyteartur.weights_of_war.units.UnitShieldman;
+import ru.gigabyteartur.weights_of_war.ui.Effects;
+import ru.gigabyteartur.weights_of_war.ui.UiTheme;
+import ru.gigabyteartur.weights_of_war.ui.UiWidgets;
 
 // Базовый класс для боевых объектов (юнитов и зданий).
 public abstract class BattleObject extends PlacedObject
 {
-    private int health = 100;       // здоровье объекта.
-    private int maxHealth = 100;    // максимальное здоровье объекта.
-    private int armor = 0;          // броня объекта.
-    private int sightRange = 0;     // радиус обзора объекта.
-    private Fraction fraction;      // фракция объекта.
-    private boolean selected = false;   // Флаг выделения объекта.
+    private final static float FLASH_LIFE = 0.3f;         // Время жизни вспышки урона/лечения, сек.
+    private final static int FLASH_MIN_DELTA = 3;         // Минимум изменения здоровья, показываемого вспышкой.
+
+    private int health = 100;                             // здоровье объекта.
+    private int maxHealth = 100;                          // максимальное здоровье объекта.
+    private int armor = 0;                                // броня объекта.
+    private int sightRange = 0;                           // радиус обзора объекта.
+    private Fraction fraction;                            // фракция объекта.
+    private boolean selected = false;                     // Флаг выделения объекта.
+    private float flash = 0f;                             // Остаток вспышки события (см. setHealth).
+    private boolean flashIsHeal;                          // True — лечение, false — урон.
+    private boolean pendingEvent = false;                 // Событие ещё не показано в мире (см. DrawSprite).
+
+    // Переиспользуемые цвета: отрисовка идёт по сотням объектов за кадр, и каждый
+    // new Color() в цикле — это мусор, который плодит паузы сборки.
+    private final static Color tmpColor = new Color();
+    private final static Color tmpFill = new Color();
+    private final static Color tmpTint = new Color();
+    private final static Color WHITE = new Color(1f, 1f, 1f, 1f);
 
     public BattleObject()
     {
@@ -33,7 +46,24 @@ public abstract class BattleObject extends PlacedObject
         return health;
     }
 
+    // Меняет здоровье и запоминает событие: полоска здоровья обновляется почти
+    // незаметно, а короткая вспышка спрайта показывает удар или лечение сразу.
+    // Медленная регенерация (1 HP/сек) вспышкой не оплачивается — иначе весь отряд
+    // пульсирует зелёным, и настоящее попадание теряется среди шума.
     public void setHealth(int health)
+    {
+        int delta = health - this.health;
+        if (delta != 0 && Math.abs(delta) >= FLASH_MIN_DELTA)
+        {
+            flash = FLASH_LIFE;
+            flashIsHeal = delta > 0;
+            pendingEvent = true;
+        }
+        this.health = health;
+    }
+
+    // Здоровье, заданное конструктором: это не боевое событие, ни вспышки, ни метки.
+    public void setInitialHealth(int health)
     {
         this.health = health;
     }
@@ -154,7 +184,7 @@ public abstract class BattleObject extends PlacedObject
     @Override
     public void Show(SpriteBatch batch)
     {
-        batch.draw(getDrawTexture(), getX(), getY(), getWidth(), getHeight());
+        DrawSprite(batch);
         DrawFactionCircle(batch);
         DrawHealthBar(batch);
         if (selected)
@@ -163,53 +193,138 @@ public abstract class BattleObject extends PlacedObject
         }
     }
 
-    // Отрисовка белой рамки вокруг выделенного объекта.
+    // Спрайт объекта с подсветкой последнего события. Вспышка гаснет за треть секунды,
+    // поэтому удар виден даже тогда, когда полоска здоровья почти не сдвинулась.
+    //
+    // Затухание считается здесь, а не в Update: Show вызывается ровно раз за кадр,
+    // а Update у зданий и юнитов идёт игровой логикой и может не вызываться вовсе.
+    private void DrawSprite(SpriteBatch batch)
+    {
+        // Метка события в мире ставится здесь, а не в setHealth: интерфейс остаётся
+        // наблюдателем, и headless-прогон не трогает пул текстур.
+        if (pendingEvent)
+        {
+            pendingEvent = false;
+            float centerX = getX() + getWidth() / 2f;
+            float centerY = getY() + getHeight() / 2f;
+            if (flashIsHeal)
+            {
+                Effects.spawnHeal(centerX, centerY);
+            }
+            else
+            {
+                Effects.spawnHit(centerX, centerY);
+            }
+        }
+
+        if (flash > 0f)
+        {
+            flash = Math.max(0f, flash - Gdx.graphics.getDeltaTime());
+        }
+
+        if (flash > 0f)
+        {
+            batch.setColor(eventTint(tmpTint, flash / FLASH_LIFE));
+        }
+        else
+        {
+            batch.setColor(WHITE);
+        }
+        batch.draw(getDrawTexture(), getX(), getY(), getWidth(), getHeight());
+        batch.setColor(WHITE);
+    }
+
+    // Цвет тонировки спрайта: strength = 1 даёт чистый цвет события, 0 — белый.
+    private Color eventTint(Color out, float strength)
+    {
+        if (flashIsHeal)
+        {
+            out.set(0.6f, 1f, 0.66f, 1f);
+        }
+        else
+        {
+            out.set(1f, 0.45f, 0.4f, 1f);
+        }
+        return out.lerp(WHITE, 1f - Math.max(0f, Math.min(1f, strength)));
+    }
+
+    // Отрисовка угловых скобок вокруг выделенного объекта.
+    //
+    // Сплошная рамка резала силуэт и сливалась с полоской здоровья, поэтому остаются
+    // только четыре угла: объект виден целиком, а выделение читается мгновенно.
+    // Цвет — фракционный, по нему видно и «кто это», и «что выбрано» одним взглядом.
     protected void DrawSelectionFrame(SpriteBatch batch)
     {
-        float x = getX();
-        float y = getY();
-        float w = getWidth();
-        float h = getHeight();
+        float inset = -3f;
+        float x = getX() + inset;
+        float y = getY() + inset;
+        float w = getWidth() - inset * 2f;
+        float h = getHeight() - inset * 2f;
         float thickness = 2f;
+        float corner = Math.max(4f, Math.min(w, h) * 0.32f);
+        Color color = getFraction() != null ? getFraction().getColor() : UiTheme.ACCENT;
+        Color shadow = UiTheme.withAlpha(UiTheme.SHADOW, 0.9f, tmpColor);
 
-        batch.setColor(Color.WHITE);
-        batch.draw(getWhitePixel(), x, y, w, thickness);
-        batch.draw(getWhitePixel(), x, y + h - thickness, w, thickness);
-        batch.draw(getWhitePixel(), x, y, thickness, h);
-        batch.draw(getWhitePixel(), x + w - thickness, y, thickness, h);
-        batch.setColor(Color.WHITE);
+        drawCorner(batch, x, y, corner, corner, thickness, color, shadow);
+        drawCorner(batch, x + w, y, -corner, corner, thickness, color, shadow);
+        drawCorner(batch, x, y + h, corner, -corner, thickness, color, shadow);
+        drawCorner(batch, x + w, y + h, -corner, -corner, thickness, color, shadow);
+    }
+
+    // Угол из двух плеч: сначала тёмная подложка (на светлой траве чистый цвет
+    // теряется), поверх — цветная линия той же формы.
+    private void drawCorner(SpriteBatch batch, float cx, float cy, float armX, float armY,
+                            float thickness, Color color, Color shadow)
+    {
+        float sx = armX < 0 ? -1f : 1f;
+        float sy = armY < 0 ? -1f : 1f;
+
+        drawArms(batch, cx - sx, cy - sy, armX + sx, armY + sy, thickness + 2f, shadow);
+        drawArms(batch, cx, cy, armX, armY, thickness, color);
+    }
+
+    // Два плеча угла. Знаки armX/armY задают, в какую сторону от угла (cx, cy)
+    // они идут, поэтому один метод рисует все четыре угла рамки.
+    private void drawArms(SpriteBatch batch, float cx, float cy, float armX, float armY,
+                          float thickness, Color color)
+    {
+        float lenX = Math.abs(armX);
+        float lenY = Math.abs(armY);
+        float horizontalX = armX < 0 ? cx - lenX : cx;
+        float horizontalY = armY < 0 ? cy - thickness : cy;
+        float verticalX = armX < 0 ? cx - thickness : cx;
+        float verticalY = armY < 0 ? cy - lenY : cy;
+
+        UiTheme.rect(batch, horizontalX, horizontalY, lenX, thickness, color);
+        UiTheme.rect(batch, verticalX, verticalY, thickness, lenY, color);
     }
 
     // Отрисовка полоски здоровья под объектом.
     protected void DrawHealthBar(SpriteBatch batch)
     {
         float barWidth = getWidth();
-        float barHeight = 5f;
+        float barHeight = 4f;
         float barX = getX();
         float barY = getY() - barHeight - 3f;
 
         float healthRatio = (getMaxHealth() > 0) ? (float) getHealth() / getMaxHealth() : 0f;
-        if (healthRatio < 0f)
+        healthRatio = Math.max(0f, Math.min(1f, healthRatio));
+        Color fill = UiTheme.healthColor(healthRatio, tmpFill);
+        float filled = barWidth * healthRatio;
+
+        // Тёмная подложка на пиксель шире заполнения: полоса собирается в plaque,
+        // а не висит цветной риской над травой.
+        UiTheme.rect(batch, barX - 1f, barY - 1f, barWidth + 2f, barHeight + 2f,
+                UiTheme.withAlpha(UiTheme.CARD_DARK, 0.9f, tmpColor));
+        UiTheme.rect(batch, barX, barY, filled, barHeight, fill);
+        if (filled > 1f)
         {
-            healthRatio = 0f;
+            UiTheme.rect(batch, barX, barY + barHeight - 1f, filled, 1f, UiTheme.lighten(fill, 0.4f, tmpColor));
         }
-        if (healthRatio > 1f)
-        {
-            healthRatio = 1f;
-        }
-
-        // Тёмный фон полоски.
-        batch.setColor(0.2f, 0.2f, 0.2f, 1f);
-        batch.draw(getWhitePixel(), barX, barY, barWidth, barHeight);
-
-        // Красная часть — текущее здоровье.
-        batch.setColor(Color.RED);
-        batch.draw(getWhitePixel(), barX, barY, barWidth * healthRatio, barHeight);
-
-        batch.setColor(Color.WHITE);
+        batch.setColor(WHITE);
     }
 
-    // Отрисовка кружка цвета фракции в левом верхнем углу объекта.
+    // Отрисовка значка цвета фракции в левом верхнем углу объекта.
     protected void DrawFactionCircle(SpriteBatch batch)
     {
         if (getFraction() == null)
@@ -217,46 +332,16 @@ public abstract class BattleObject extends PlacedObject
             return;
         }
 
-        float circleSize = 6f;
-        float circleX = getX();
-        float circleY = getY() + getHeight() - circleSize;
+        float circleSize = 7f;
+        float circleX = getX() + circleSize / 2f;
+        float circleY = getY() + getHeight() - circleSize / 2f;
 
-        batch.setColor(getFraction().getColor());
-        batch.draw(getWhiteCircle(), circleX, circleY, circleSize, circleSize);
-        batch.setColor(Color.WHITE);
+        UiWidgets.factionDot(batch, circleX, circleY, circleSize, getFraction().getColor());
     }
 
-    // Белая текстура 1x1 для отрисовки прямоугольников.
-    protected static Texture whitePixel;
-
+    // Белая текстура 1x1 для отрисовки прямоугольников (общая со всем интерфейсом).
     protected static Texture getWhitePixel()
     {
-        if (whitePixel == null)
-        {
-            Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
-            pixmap.setColor(Color.WHITE);
-            pixmap.fill();
-            whitePixel = new Texture(pixmap);
-            pixmap.dispose();
-        }
-        return whitePixel;
+        return UiTheme.pixel();
     }
-
-    // Белая текстура с кружком для отрисовки маркера фракции.
-    private static Texture whiteCircle;
-
-    private static Texture getWhiteCircle()
-    {
-        if (whiteCircle == null)
-        {
-            int size = 6;
-            Pixmap pixmap = new Pixmap(size, size, Pixmap.Format.RGBA8888);
-            pixmap.setColor(Color.WHITE);
-            pixmap.fillCircle(size / 2, size / 2, size / 2);
-            whiteCircle = new Texture(pixmap);
-            pixmap.dispose();
-        }
-        return whiteCircle;
-    }
-
 }

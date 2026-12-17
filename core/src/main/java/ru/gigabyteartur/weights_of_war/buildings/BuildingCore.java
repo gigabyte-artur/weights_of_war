@@ -366,7 +366,7 @@ public class BuildingCore extends BattleBuildingCommon
     {
         this.setWidthHeight(DEFAULT_WIDTH, DEFAULT_HEIGHT);
         this.setMaxHealth(DEFAULT_MAX_HEALTH);
-        this.setHealth(DEFAULT_MAX_HEALTH);
+        this.setInitialHealth(DEFAULT_MAX_HEALTH);
         this.setSightRange(DEFAULT_SIGHT_RANGE);
     }
 

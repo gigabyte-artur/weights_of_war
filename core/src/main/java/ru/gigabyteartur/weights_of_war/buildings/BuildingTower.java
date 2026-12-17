@@ -124,7 +124,7 @@ public class BuildingTower extends BattleBuildingCommon
     {
         setWidthHeight(DEFAULT_WIDTH, DEFAULT_HEIGHT);
         setMaxHealth(DEFAULT_MAX_HEALTH);
-        setHealth(DEFAULT_MAX_HEALTH);
+        setInitialHealth(DEFAULT_MAX_HEALTH);
         setSightRange(DEFAULT_SIGHT_RANGE);
     }
 }

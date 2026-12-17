@@ -8,32 +8,35 @@ import com.badlogic.gdx.InputMultiplexer;
 import ru.gigabyteartur.weights_of_war.commands.CommandMove;
 import ru.gigabyteartur.weights_of_war.commands.CommandHealTargeted;
 import ru.gigabyteartur.weights_of_war.commands.CommandStepRandom;
+import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.PixmapIO;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
-import com.badlogic.gdx.graphics.g2d.GlyphLayout;
-import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
-import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator.FreeTypeFontParameter;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
-import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import java.io.File;
+import ru.gigabyteartur.weights_of_war.ui.Effects;
+import ru.gigabyteartur.weights_of_war.ui.GameFonts;
+import ru.gigabyteartur.weights_of_war.ui.UiTheme;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
-import ru.gigabyteartur.weights_of_war.units.UnitArcher;
 import ru.gigabyteartur.weights_of_war.units.UnitPriest;
-import ru.gigabyteartur.weights_of_war.units.UnitScout;
-import ru.gigabyteartur.weights_of_war.units.UnitShieldman;
-import ru.gigabyteartur.weights_of_war.units.UnitSwordman;
 
 /** {@link com.badlogic.gdx.ApplicationListener} implementation shared by all platforms. */
 public class Main extends ApplicationAdapter {
     // Травяной тайл рисуется мельче своей текстуры (512 px -> 120 мировых единиц), чтобы
     // травинки были заметно мельче юнита (25 единиц).
     private static final int GRASS_TILE = 120;
+
+    private final static float BATTLE_BEGIN_SECONDS = 2.8f;      // Сколько секунд висит надпись о начале боя.
+    private final static float BANNER_FADE_IN = 0.35f;           // Появление баннера, сек.
+    private final static float BANNER_FADE_OUT = 0.7f;           // Затухание баннера, сек.
+    private final static float BATTLE_EDGE = 3f;                 // Толщина рамки поля боя, мировых единиц.
 
     private SpriteBatch batch;
     private GameWorld world;
@@ -47,13 +50,12 @@ public class Main extends ApplicationAdapter {
     private RtsCameraController cameraController;
     private final Vector2 tmpWorld = new Vector2();
     private final Rectangle minimapVisibleWorld = new Rectangle();          // Видимая камере область мира для рамки на мини-карте.
+    private final Rectangle grassVisible = new Rectangle();                 // Видимая область для замощения травы.
+    private final Rectangle pressedButton = new Rectangle();                // Кнопка, на которую нажата ЛКМ (для состояния нажатия).
+    private final Color tmpColor = new Color();
+    private final Color tmpColor2 = new Color();
 
-    private BitmapFont font;
-    private ShapeRenderer shapeRenderer;
-    private Rectangle exitButtonBounds;
-    private Rectangle debugButtonBounds;
-    private float textX;
-    private float textY;
+    private boolean buttonPressed = false;
     private float battleBeginTimer = 0f;
 
     @Override
@@ -78,47 +80,18 @@ public class Main extends ApplicationAdapter {
         uiCamera = new OrthographicCamera();
         uiCamera.setToOrtho(false, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
 
-        font = createFont();
-        font.getData().setScale(2f);
-
-        shapeRenderer = new ShapeRenderer();
-
-        float buttonWidth = 140f;
-        float buttonHeight = 45f;
-        // Мини-карта рисуется в самом верху панели; кнопки Exit и «Отладка» выводятся
-        // под ней, чтобы не залезать на мини-карту.
-        float belowMinimapTop = CommandPanel.GetBelowMinimapTop();
-
-        // Кнопка Exit на командной панели слева (по центру, сразу под мини-картой).
-        exitButtonBounds = new Rectangle(
-                (GameWorld.COMMAND_PANEL_WIDTH - buttonWidth) / 2f,
-                belowMinimapTop - buttonHeight,
-                buttonWidth,
-                buttonHeight);
-
-        GlyphLayout layout = new GlyphLayout();
-        layout.setText(font, "Exit");
-        textX = exitButtonBounds.x + (exitButtonBounds.width - layout.width) / 2f;
-        textY = exitButtonBounds.y + (exitButtonBounds.height + layout.height) / 2f;
-
-        // Кнопка-переключатель «Режим отладки» под кнопкой Exit.
-        float debugButtonWidth = 220f;
-        debugButtonBounds = new Rectangle(
-                (GameWorld.COMMAND_PANEL_WIDTH - debugButtonWidth) / 2f,
-                exitButtonBounds.y - buttonHeight - 10f,
-                debugButtonWidth,
-                buttonHeight);
-
         InputAdapter selectionAdapter = new InputAdapter() {
             @Override
             public boolean touchDown(int screenX, int screenY, int pointer, int button) {
                 float y = Gdx.graphics.getHeight() - screenY;
-                if (exitButtonBounds.contains(screenX, y)) {
+                if (commandPanel.GetExitBounds().contains(screenX, y)) {
+                    pressButton(commandPanel.GetExitBounds());
                     Gdx.app.exit();
                     return true;
                 }
-                if (debugButtonBounds.contains(screenX, y)) {
-                    GameWorld.setDebugMode(!GameWorld.getDebugMode());
+                if (commandPanel.GetDebugBounds().contains(screenX, y)) {
+                    pressButton(commandPanel.GetDebugBounds());
+                    toggleDebugMode();
                     return true;
                 }
                 // Клик по командной панели — не область боя.
@@ -144,9 +117,23 @@ public class Main extends ApplicationAdapter {
             }
 
             @Override
+            public boolean touchUp(int screenX, int screenY, int pointer, int button) {
+                buttonPressed = false;
+                return false;
+            }
+
+            @Override
             public boolean keyDown(int keycode) {
                 if (keycode == Input.Keys.ESCAPE) {
                     Gdx.app.exit();
+                    return true;
+                }
+                if (keycode == Input.Keys.F1) {
+                    toggleDebugMode();
+                    return true;
+                }
+                if (keycode == Input.Keys.F12) {
+                    saveScreenshot();
                     return true;
                 }
                 if (keycode == Input.Keys.R) {
@@ -160,101 +147,184 @@ public class Main extends ApplicationAdapter {
         Gdx.input.setInputProcessor(new InputMultiplexer(cameraController, selectionAdapter));
     }
 
+    // Запоминает нажатую кнопку, чтобы панель показала состояние «утоплена» в этом же кадре.
+    private void pressButton(Rectangle bounds)
+    {
+        pressedButton.set(bounds);
+        buttonPressed = true;
+    }
+
+    private void toggleDebugMode()
+    {
+        GameWorld.setDebugMode(!GameWorld.getDebugMode());
+    }
+
+    // Снимок кадра в PNG (F12): оформление правят по картинке, а Read-скриншот окна
+    // захватывает не всё — читаем кадр прямо из framebuffer'а.
+    private void saveScreenshot()
+    {
+        int width = Gdx.graphics.getBackBufferWidth();
+        int height = Gdx.graphics.getBackBufferHeight();
+        Pixmap pixmap = ScreenUtils.getFrameBufferPixmap(0, 0, width, height);
+        FileHandle file = Gdx.files.absolute(System.getProperty("java.io.tmpdir") + File.separator + "weights-of-war.png");
+        PixmapIO.writePNG(file, pixmap);
+        pixmap.dispose();
+        Gdx.app.log("Screenshot", file.path());
+    }
+
     @Override
     public void render() {
-        ScreenUtils.clear(0.15f, 0.15f, 0.2f, 1f);
+        // Тёмный фон: поле боя ограничено картой, и за её краем должна быть тьма,
+        // а не цвет фона окна, близкий к траве.
+        ScreenUtils.clear(0.05f, 0.05f, 0.07f, 1f);
 
         float delta = Gdx.graphics.getDeltaTime();
         battleBeginTimer += delta;
         world.Update();
         cameraController.update(delta);
+        Effects.update(delta);
+
+        cameraController.getVisibleWorldRect(minimapVisibleWorld);
 
         // Мировой слой: рендерим через камеру мира только в свободной от панели области экрана.
         viewport.apply(false);
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
         drawGrassBackground(batch);
+        drawWorldBorder(batch);
         world.Show(batch);
+        Effects.draw(batch);
         batch.end();
         Gdx.gl.glViewport(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
 
-        // UI-слой: рендерим в экранных координатах поверх мира.
-        // Фон командной панели — текстура кладки, поэтому рисуется батчем до шейпов.
+        // UI-слой: всё остальное — один батч поверх мира. Формы рисуются теми же
+        // процедурными масками, что и карточки: переход на ShapeRenderer сбрасывал бы
+        // пакет посреди кадра.
         batch.setProjectionMatrix(uiCamera.combined);
         batch.begin();
         commandPanel.Show(batch);
+        commandPanel.ShowMinimap(batch, world, minimapVisibleWorld, selectedUnit);
+        commandPanel.ShowControls(batch, buttonPressed ? pressedButton : null);
+        commandPanel.ShowStandings(batch, world, delta);
+        commandPanel.ShowSelection(batch, selectedUnit, world);
+        commandPanel.ShowHints(batch);
+        drawBattleBeginBanner(batch);
+        drawGameOverBanner(batch);
         batch.end();
+    }
 
-        shapeRenderer.setProjectionMatrix(uiCamera.combined);
-        shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
-
-        // Мини-карта 250x250 в верхней части командной панели.
-        cameraController.getVisibleWorldRect(minimapVisibleWorld);
-        commandPanel.ShowMinimap(shapeRenderer, world, minimapVisibleWorld);
-
-        // Кнопка выхода.
-        shapeRenderer.setColor(0.2f, 0.2f, 0.2f, 0.9f);
-        shapeRenderer.rect(exitButtonBounds.x, exitButtonBounds.y, exitButtonBounds.width, exitButtonBounds.height);
-
-        // Кнопка-переключатель «Режим отладки»: зелёная при включённом режиме, тёмная при выключенном.
-        if (GameWorld.getDebugMode())
+    // Баннер начала боя: появляется над ареной и растворяется, когда игрок уже
+    // разглядел расстановку.
+    private void drawBattleBeginBanner(SpriteBatch batch)
+    {
+        if (battleBeginTimer >= BATTLE_BEGIN_SECONDS || world.IsGameOver())
         {
-            shapeRenderer.setColor(0.15f, 0.5f, 0.15f, 0.9f);
-        }
-        else
-        {
-            shapeRenderer.setColor(0.2f, 0.2f, 0.2f, 0.9f);
-        }
-        shapeRenderer.rect(debugButtonBounds.x, debugButtonBounds.y, debugButtonBounds.width, debugButtonBounds.height);
-        shapeRenderer.end();
-
-        batch.setProjectionMatrix(uiCamera.combined);
-        batch.begin();
-        font.draw(batch, "Exit", textX, textY);
-        drawDebugButtonLabel(batch);
-        commandPanel.ShowUnitInfo(batch, font, selectedUnit, world);
-        batch.end();
-
-        // Сообщение «Battle begin» в начале партии (первые 3 секунды).
-        if (battleBeginTimer < 3f)
-        {
-            String beginText = "Battle begin";
-            GlyphLayout layout = new GlyphLayout();
-            layout.setText(font, beginText);
-            float x = (Gdx.graphics.getWidth() - layout.width) / 2f;
-            float y = Gdx.graphics.getHeight() / 2f;
-
-            batch.begin();
-            font.draw(batch, beginText, x, y);
-            batch.end();
+            return;
         }
 
-        // Сообщение о победителе при завершении игры.
-        if (world.IsGameOver())
+        float alpha = bannerAlpha(battleBeginTimer, BATTLE_BEGIN_SECONDS);
+        if (alpha <= 0f)
         {
-            String winnerText;
-            if (world.GetWinner() == null)
-            {
-                winnerText = "Ничья";
-            }
-            else if (world.GetWinnerTeam() != null)
-            {
-                winnerText = "Победила команда: " + world.GetWinnerTeam();
-            }
-            else
-            {
-                winnerText = "Победила фракция: " + world.GetWinner().getName();
-            }
-
-            GlyphLayout layout = new GlyphLayout();
-            layout.setText(font, winnerText);
-            float x = (Gdx.graphics.getWidth() - layout.width) / 2f;
-            float y = Gdx.graphics.getHeight() / 2f;
-
-            batch.begin();
-            font.draw(batch, winnerText, x, y);
-            batch.end();
+            return;
         }
+        drawBanner(batch, "Бой начался", "Фракции выводят отряды", alpha, UiTheme.ACCENT,
+                -18f * (1f - Math.min(1f, battleBeginTimer / BANNER_FADE_IN)));
+    }
+
+    // Баннер итога: победитель крупно, цвет акцента — цвет фракции-победителя,
+    // чтобы исход читался раньше, чем игрок успеет прочитать слова.
+    private void drawGameOverBanner(SpriteBatch batch)
+    {
+        if (!world.IsGameOver())
+        {
+            return;
+        }
+
+        Fraction winner = world.GetWinner();
+        Color accent = winner != null ? winner.getColor() : UiTheme.LABEL;
+        drawBanner(batch, winnerTitle(), winnerSubtitle(), 1f, accent, 0f);
+    }
+
+    private String winnerTitle()
+    {
+        if (world.GetWinner() == null)
+        {
+            return "Ничья";
+        }
+        return "Бой окончен";
+    }
+
+    private String winnerSubtitle()
+    {
+        if (world.GetWinner() == null)
+        {
+            return "Обе стороны потеряли всё";
+        }
+        if (world.GetWinnerTeam() != null)
+        {
+            return "Победила команда: " + world.GetWinnerTeam();
+        }
+        return "Победила фракция: " + world.GetWinner().getName();
+    }
+
+    // Всплывающая плашка по центру арены: заголовок крупным шрифтом, подпись мельче.
+    // Координаты считаются по свободной от панели области, иначе баннер уезжал бы
+    // под командную панель на широком экране.
+    private void drawBanner(SpriteBatch batch, String title, String subtitle, float alpha, Color accent, float rise)
+    {
+        BitmapFont titleFont = GameFonts.banner();
+        BitmapFont subFont = GameFonts.body();
+
+        float centerX = (GameWorld.COMMAND_PANEL_WIDTH + Gdx.graphics.getWidth()) / 2f;
+        float centerY = Gdx.graphics.getHeight() / 2f + rise;
+
+        float titleWidth = GameFonts.widthOf(titleFont, title);
+        float subWidth = GameFonts.widthOf(subFont, subtitle);
+        float blockWidth = Math.max(titleWidth, subWidth);
+        float titleHeight = GameFonts.heightOf(titleFont);
+        float subHeight = GameFonts.heightOf(subFont);
+        float padding = 26f;
+        float gap = 14f;
+
+        float cardWidth = blockWidth + padding * 2f;
+        float cardHeight = titleHeight + subHeight + gap + padding * 2f;
+        float cardX = centerX - cardWidth / 2f;
+        float cardY = centerY - cardHeight / 2f;
+
+        // withAlpha пишет в переданный экземпляр: одна scratch-переменная в двух
+        // аргументах делает заливку цветом рамки — плашка выходила латунной.
+        UiTheme.card(batch, cardX, cardY, cardWidth, cardHeight,
+                UiTheme.withAlpha(UiTheme.CARD_DARK, 0.92f * alpha, tmpColor),
+                UiTheme.withAlpha(accent, 0.75f * alpha, tmpColor2), 14, 2);
+        UiTheme.rect(batch, cardX + 14f, cardY + cardHeight - 5f, cardWidth - 28f, 3f,
+                UiTheme.withAlpha(accent, 0.85f * alpha, tmpColor));
+
+        // y у BitmapFont — верх строки, а не базовая линия: блок считается сверху
+        // вниз, иначе подпись залезает на нижнюю половину заголовка.
+        float titleTop = cardY + cardHeight - padding;
+        titleFont.setColor(UiTheme.withAlpha(UiTheme.TITLE, alpha, tmpColor));
+        titleFont.draw(batch, title, centerX - titleWidth / 2f, titleTop);
+
+        subFont.setColor(UiTheme.withAlpha(UiTheme.LABEL, alpha, tmpColor));
+        subFont.draw(batch, subtitle, centerX - subWidth / 2f, titleTop - titleHeight - gap);
+
+        titleFont.setColor(Color.WHITE);
+        subFont.setColor(Color.WHITE);
+    }
+
+    // Прозрачность баннера: быстрое появление, пауза, короткое затухание в конце жизни.
+    private float bannerAlpha(float age, float lifetime)
+    {
+        if (age < BANNER_FADE_IN)
+        {
+            return age / BANNER_FADE_IN;
+        }
+        float remain = lifetime - age;
+        if (remain < BANNER_FADE_OUT)
+        {
+            return Math.max(0f, remain / BANNER_FADE_OUT);
+        }
+        return 1f;
     }
 
     @Override
@@ -295,7 +365,7 @@ public class Main extends ApplicationAdapter {
         if (selectedUnit instanceof BattleUnitCommon && !selectedUnit.IsDead())
         {
             BattleUnitCommon unit = (BattleUnitCommon) selectedUnit;
-            
+
             // Проверяем, кликнули ли мы на союзного юнита.
             BattleObject targetUnit = null;
             for (PlacedObject object : world.GetUnits())
@@ -312,7 +382,7 @@ public class Main extends ApplicationAdapter {
                     }
                 }
             }
-            
+
             // Если кликнули на союзного юнита и выделенный юнит - жрец, даём команду лечения.
             if (targetUnit != null && !unit.IsEnemy(targetUnit) && unit instanceof UnitPriest)
             {
@@ -324,6 +394,9 @@ public class Main extends ApplicationAdapter {
                 // Иначе даём команду перемещения.
                 unit.ClearCommands();
                 unit.AddCommand(new CommandMove((int) x, (int) y));
+                // Кольцо в точке приказа: без отклика клика игрок не понимает, дошла
+                // ли команда до юнита или он стоит в заторе.
+                Effects.spawnMove(x, y);
             }
         }
     }
@@ -340,80 +413,63 @@ public class Main extends ApplicationAdapter {
         }
     }
 
-    // Отрисовывает подпись кнопки-переключателя «Режим отладки».
-    private void drawDebugButtonLabel(SpriteBatch batch)
-    {
-        float prevScaleX = font.getData().scaleX;
-        float prevScaleY = font.getData().scaleY;
-        font.getData().setScale(1f);
-
-        String text;
-        if (GameWorld.getDebugMode())
-        {
-            text = "Отладка: вкл";
-        }
-        else
-        {
-            text = "Отладка: выкл";
-        }
-        GlyphLayout layout = new GlyphLayout();
-        layout.setText(font, text);
-        float x = debugButtonBounds.x + (debugButtonBounds.width - layout.width) / 2f;
-        float y = debugButtonBounds.y + (debugButtonBounds.height + layout.height) / 2f;
-        font.draw(batch, text, x, y);
-
-        font.getData().setScale(prevScaleX, prevScaleY);
-    }
-
-    // Заполняет фон плитками текстуры травы по видимой области мира.
+    // Заполняет фон плитками текстуры травы только внутри карты: за краем поля
+    // остаётся тёмный фон, и граница мира читается как граница, а не как обрыв текстуры.
     private void drawGrassBackground(SpriteBatch batch) {
-        Rectangle visible = new Rectangle();
-        cameraController.getVisibleWorldRect(visible);
+        cameraController.getVisibleWorldRect(grassVisible);
 
-        int startX = (int) Math.floor(visible.x / GRASS_TILE) * GRASS_TILE;
-        int startY = (int) Math.floor(visible.y / GRASS_TILE) * GRASS_TILE;
+        float left = Math.max(0f, grassVisible.x);
+        float bottom = Math.max(0f, grassVisible.y);
+        float right = Math.min(GameWorld.MAP_WIDTH, grassVisible.x + grassVisible.width);
+        float top = Math.min(GameWorld.MAP_HEIGHT, grassVisible.y + grassVisible.height);
+        if (right <= left || top <= bottom)
+        {
+            return;
+        }
+
+        int startX = (int) Math.floor(left / GRASS_TILE) * GRASS_TILE;
+        int startY = (int) Math.floor(bottom / GRASS_TILE) * GRASS_TILE;
+
+        int texWidth = grassTexture.getWidth();
+        int texHeight = grassTexture.getHeight();
 
         batch.setColor(Color.WHITE);
-        for (int x = startX; x < visible.x + visible.width; x += GRASS_TILE) {
-            for (int y = startY; y < visible.y + visible.height; y += GRASS_TILE) {
-                batch.draw(grassTexture, x, y, GRASS_TILE, GRASS_TILE);
+        for (int x = startX; x < right; x += GRASS_TILE) {
+            float tileWidth = Math.min(GRASS_TILE, right - x);
+            int srcWidth = Math.round(tileWidth / GRASS_TILE * texWidth);
+            for (int y = startY; y < top; y += GRASS_TILE) {
+                float tileHeight = Math.min(GRASS_TILE, top - y);
+                int srcHeight = Math.round(tileHeight / GRASS_TILE * texHeight);
+                batch.draw(grassTexture, x, y, tileWidth, tileHeight,
+                        0, texHeight - srcHeight, srcWidth, srcHeight, false, false);
             }
         }
     }
 
-    // Создаёт шрифт с поддержкой кириллицы через FreeType.
-    private BitmapFont createFont() {
-        String[] fontPaths = {
-            "C:\\Windows\\Fonts\\arial.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/System/Library/Fonts/Helvetica.ttc"
-        };
+    // Рамка поля боя: тёмная подложка снаружи, латунная линия по краю карты.
+    private void drawWorldBorder(SpriteBatch batch)
+    {
+        float w = GameWorld.MAP_WIDTH;
+        float h = GameWorld.MAP_HEIGHT;
+        float t = BATTLE_EDGE;
 
-        for (String path : fontPaths) {
-            try {
-                FreeTypeFontGenerator generator = new FreeTypeFontGenerator(Gdx.files.absolute(path));
-                FreeTypeFontParameter param = new FreeTypeFontParameter();
-                param.size = 32;
-                param.characters = FreeTypeFontGenerator.DEFAULT_CHARS
-                    + "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ"
-                    + "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
-                BitmapFont font = generator.generateFont(param);
-                generator.dispose();
-                return font;
-            } catch (Exception e) {
-                // Пробуем следующий путь.
-            }
-        }
+        UiTheme.rect(batch, -t * 2f, -t * 2f, w + t * 4f, t * 2f, UiTheme.SHADOW);
+        UiTheme.rect(batch, -t * 2f, h, w + t * 4f, t * 2f, UiTheme.SHADOW);
+        UiTheme.rect(batch, -t * 2f, -t * 2f, t * 2f, h + t * 4f, UiTheme.SHADOW);
+        UiTheme.rect(batch, w, -t * 2f, t * 2f, h + t * 4f, UiTheme.SHADOW);
 
-        return new BitmapFont();
+        UiTheme.rect(batch, -t, -t, w + t * 2f, t, UiTheme.withAlpha(UiTheme.EDGE, 0.85f, tmpColor));
+        UiTheme.rect(batch, -t, h, w + t * 2f, t, UiTheme.withAlpha(UiTheme.EDGE, 0.85f, tmpColor));
+        UiTheme.rect(batch, -t, -t, t, h + t * 2f, UiTheme.withAlpha(UiTheme.EDGE, 0.85f, tmpColor));
+        UiTheme.rect(batch, w, -t, t, h + t * 2f, UiTheme.withAlpha(UiTheme.EDGE, 0.85f, tmpColor));
     }
 
     @Override
     public void dispose() {
         world.SaveBestNetworks();
         batch.dispose();
-        font.dispose();
-        shapeRenderer.dispose();
+        GameFonts.dispose();
+        UiTheme.dispose();
         TextureCache.Dispose();
     }
 }

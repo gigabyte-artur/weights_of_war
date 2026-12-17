@@ -258,7 +258,7 @@ public class UnitPriest extends BattleUnitCommon
     // Установка здоровья по умолчанию.
     private void SetDefaultHP()
     {
-        this.setHealth(DEFAULT_HP);
+        this.setInitialHealth(DEFAULT_HP);
     }
 
     private void SetDefaultSpeed()
