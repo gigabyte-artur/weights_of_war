@@ -179,11 +179,14 @@ public class Main extends ApplicationAdapter {
         Gdx.gl.glViewport(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
 
         // UI-слой: рендерим в экранных координатах поверх мира.
+        // Фон командной панели — текстура кладки, поэтому рисуется батчем до шейпов.
+        batch.setProjectionMatrix(uiCamera.combined);
+        batch.begin();
+        commandPanel.Show(batch);
+        batch.end();
+
         shapeRenderer.setProjectionMatrix(uiCamera.combined);
         shapeRenderer.begin(ShapeRenderer.ShapeType.Filled);
-
-        // Командная панель слева — занимает свою область экрана (мир под неё не попадает).
-        commandPanel.Show(shapeRenderer);
 
         // Мини-карта 250x250 в верхней части командной панели.
         cameraController.getVisibleWorldRect(minimapVisibleWorld);

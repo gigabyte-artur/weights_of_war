@@ -1,6 +1,8 @@
 package ru.gigabyteartur.weights_of_war;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
@@ -24,7 +26,16 @@ public class CommandPanel
 {
     public final static float BUTTONS_BLOCK_HEIGHT = 160f;                  // Высота блока кнопок Exit и «Отладка» под мини-картой, px.
 
+    // Кирпичный тайл 512 px рисуется мельче своего пиксельного размера (как трава
+    // в мире): кирпич 128x64 px текстуры становится 64x32 px на экране.
+    private final static float BRICK_TILE = 256f;
+
+    // Кладка светлая, поэтому текст панели рисуется тёмным — белый шрифт не читался бы.
+    private final static Color TEXT_COLOR = new Color(0.20f, 0.18f, 0.16f, 1f);
+
     private final MiniMap miniMap = new MiniMap();                          // Мини-карта в верхней части панели.
+    private final Color prevFontColor = new Color();                        // Цвет шрифта до перекраски под текст панели.
+    private Texture brickTexture;                                           // Бесшовная белая кладка (assets/bricks.png), грузится при первой отрисовке.
 
     // Y-координата верха области под мини-картой: кнопки и информация о выбранном
     // объекте выводятся ниже этой границы, чтобы не залезать на мини-карту.
@@ -33,11 +44,34 @@ public class CommandPanel
         return MiniMap.GetBelowTop();
     }
 
-    // Отрисовывает фон командной панели в её области экрана (мир там не рисуется).
-    public void Show(ShapeRenderer shapeRenderer)
+    // Отрисовывает фон командной панели: бесшовная белая кирпичная кладка замощает
+    // её область экрана (мир там не рисуется). Крайние плитки обрезаются исходным
+    // прямоугольником текстуры, а не квадом: узор продолжается через границу плитки,
+    // поэтому швов нет ни на стыках тайлов, ни на краях панели.
+    public void Show(SpriteBatch batch)
     {
-        shapeRenderer.setColor(0.12f, 0.12f, 0.18f, 1f);
-        shapeRenderer.rect(0, 0, GameWorld.COMMAND_PANEL_WIDTH, Gdx.graphics.getHeight());
+        if (brickTexture == null)
+        {
+            brickTexture = TextureCache.GetTexture("bricks.png", true);
+        }
+
+        float height = Gdx.graphics.getHeight();
+        int texWidth = brickTexture.getWidth();
+        int texHeight = brickTexture.getHeight();
+
+        batch.setColor(Color.WHITE);
+        for (float y = 0; y < height; y += BRICK_TILE)
+        {
+            float tileHeight = Math.min(BRICK_TILE, height - y);
+            int srcHeight = Math.round(tileHeight / BRICK_TILE * texHeight);
+            for (float x = 0; x < GameWorld.COMMAND_PANEL_WIDTH; x += BRICK_TILE)
+            {
+                float tileWidth = Math.min(BRICK_TILE, GameWorld.COMMAND_PANEL_WIDTH - x);
+                int srcWidth = Math.round(tileWidth / BRICK_TILE * texWidth);
+                batch.draw(brickTexture, x, y, tileWidth, tileHeight,
+                        0, texHeight - srcHeight, srcWidth, srcHeight, false, false);
+            }
+        }
     }
 
     // Мини-карта командной панели (отриска и обработка кликов).
@@ -64,6 +98,8 @@ public class CommandPanel
         float prevScaleX = font.getData().scaleX;
         float prevScaleY = font.getData().scaleY;
         font.getData().setScale(0.6f);
+        prevFontColor.set(font.getColor());
+        font.setColor(TEXT_COLOR);
 
         float x = 15f;
         float lineHeight = 22f;
@@ -85,6 +121,7 @@ public class CommandPanel
         }
 
         font.getData().setScale(prevScaleX, prevScaleY);
+        font.setColor(prevFontColor);
     }
 
     // Информация о выделенном юните: класс, фракция, команда, здоровье,
