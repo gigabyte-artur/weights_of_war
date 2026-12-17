@@ -47,7 +47,7 @@ public class BuildingCore extends BattleBuildingCommon
     public final static int WAVE_COST_PENALTY_SECOND_TOP = WAVE_COST * 5 / 4;    // +25% второй сверху.
     public final static int WAVE_COST_PENALTY_TOP = WAVE_COST * 3 / 2;           // +50% самой многочисленной фракции.
     public final static float PRODUCTION_COOLDOWN = 10f;     // Минимальный интервал между волнами одного ядра, сек.
-    public final static int GOLD_REWARD_UNIT = 50;           // Золото ядру за уничтожение вражеского юнита.
+    public final static int GOLD_REWARD_UNIT = 30;           // Золото ядру за уничтожение вражеского юнита.
     public final static int GOLD_REWARD_TOWER = 1000;        // Золото ядру за разрушение вражеской башни.
     public final static int GOLD_REWARD_CORE = 3000;         // Золото ядру за разрушение вражеского ядра.
 

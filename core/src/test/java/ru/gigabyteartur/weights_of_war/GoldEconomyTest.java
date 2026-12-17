@@ -220,7 +220,9 @@ public class GoldEconomyTest extends HeadlessGdxTest
         new CommandAttackTarget(enemy).Execute(attacker, world);
 
         assertTrue(enemy.IsDead());
-        assertEquals(BuildingCore.START_GOLD + BuildingCore.GOLD_REWARD_UNIT, attackerCore.getGold());
+        // Число литеральное, а не ссылка на константу: награда — часть баланса, и её
+        // правка должна требовать правки теста, а не проходить незамеченной.
+        assertEquals(BuildingCore.START_GOLD + 40, attackerCore.getGold());
     }
 
     @Test
