@@ -2,7 +2,6 @@ package ru.gigabyteartur.weights_of_war.units;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
-import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.GlyphLayout;
@@ -989,52 +988,6 @@ public abstract class BattleUnitCommon extends BattleObject
         return font;
     }
 
-    // Рисует пунктирную линию от центра юнита к центру цели заданным цветом.
-    protected void DrawDottedLineTo(SpriteBatch batch, BattleObject target, Color color)
-    {
-        if (target == null || target.IsDead())
-        {
-            return;
-        }
-
-        float x1 = getX() + getWidth() / 2f;
-        float y1 = getY() + getHeight() / 2f;
-        float x2 = target.getX() + target.getWidth() / 2f;
-        float y2 = target.getY() + target.getHeight() / 2f;
-
-        float dx = x2 - x1;
-        float dy = y2 - y1;
-        float distance = (float) Math.sqrt(dx * dx + dy * dy);
-        if (distance <= 0f)
-        {
-            return;
-        }
-
-        float dashLength = 8f;
-        float gapLength = 6f;
-        float thickness = 3f;
-
-        float ux = dx / distance;
-        float uy = dy / distance;
-        float rotation = (float) Math.toDegrees(Math.atan2(dy, dx));
-
-        batch.setColor(color);
-
-        float t = 0f;
-        while (t < distance)
-        {
-            float segment = Math.min(dashLength, distance - t);
-            float cx = x1 + ux * (t + segment / 2f);
-            float cy = y1 + uy * (t + segment / 2f);
-
-            batch.draw(getWhitePixel(), cx, cy - thickness / 2f, 0f, thickness / 2f, segment, thickness, 1f, 1f, rotation, 0, 0, 1, 1, false, false);
-
-            t += segment + gapLength;
-        }
-
-        batch.setColor(Color.WHITE);
-    }
-
     // Отрисовка красной пунктирной линии к цели атаки (если юнит атакует) — только в режиме отладки.
     private void DrawAttackLine(SpriteBatch batch)
     {
@@ -1053,37 +1006,11 @@ public abstract class BattleUnitCommon extends BattleObject
     // Отрисовка круга видимости с прозрачностью 5%.
     public void DrawVisibilityCircle(SpriteBatch batch)
     {
-        int sightRange = getSightRange();
-        if (sightRange <= 0)
-        {
-            return;
-        }
-
-        float centerX = getX() + getWidth() / 2f;
-        float centerY = getY() + getHeight() / 2f;
-        float diameter = sightRange * 2f;
-
-        batch.setColor(1f, 1f, 1f, 0.05f);
-        batch.draw(getVisibilityCircle(), centerX - sightRange, centerY - sightRange, diameter, diameter);
-        batch.setColor(Color.WHITE);
+        DrawRadiusCircle(batch, getSightRange(), VISIBILITY_FILL);
     }
 
-    // Белая текстура круга для отрисовки области видимости (создаётся лениво).
-    private static Texture visibilityCircle;
-
-    private static Texture getVisibilityCircle()
-    {
-        if (visibilityCircle == null)
-        {
-            int size = 64;
-            Pixmap pixmap = new Pixmap(size, size, Pixmap.Format.RGBA8888);
-            pixmap.setColor(Color.WHITE);
-            pixmap.fillCircle(size / 2, size / 2, size / 2);
-            visibilityCircle = new Texture(pixmap);
-            pixmap.dispose();
-        }
-        return visibilityCircle;
-    }
+    // Заливка круга обзора: белый на 5%, чтобы зона не затеняла спрайты под ней.
+    private final static Color VISIBILITY_FILL = new Color(1f, 1f, 1f, 0.05f);
 
     // Цвет фона класса юнита (для наглядного различия классов).
     public abstract Color GetClassColor();

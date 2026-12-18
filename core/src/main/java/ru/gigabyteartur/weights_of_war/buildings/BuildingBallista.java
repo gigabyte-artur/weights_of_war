@@ -1,6 +1,8 @@
 package ru.gigabyteartur.weights_of_war.buildings;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import ru.gigabyteartur.weights_of_war.GameWorld;
 import ru.gigabyteartur.weights_of_war.PlacedObject;
 import ru.gigabyteartur.weights_of_war.TextureCache;
@@ -21,6 +23,7 @@ public class BuildingBallista extends BuildingCapturableNeutral
     public final static int ATTACK_RANGE = BuildingTower.ATTACK_RANGE;
 
     private float attackTimer = 0f;                      // Таймер между выстрелами.
+    private BattleUnitCommon attackTarget;               // Цель последнего выстрела (или null).
 
     public BuildingBallista()
     {
@@ -55,6 +58,7 @@ public class BuildingBallista extends BuildingCapturableNeutral
         if (!IsOwned())
         {
             attackTimer = 0f;
+            attackTarget = null;
             return;
         }
 
@@ -71,6 +75,9 @@ public class BuildingBallista extends BuildingCapturableNeutral
     private void AttackNearestEnemy(GameWorld world)
     {
         BattleUnitCommon target = FindTarget(world);
+        // Цель записывается и когда её нет: иначе отладочная линия висела бы на прошлой
+        // жертве до следующего выстрела, хотя орудие уже никого не держит.
+        attackTarget = target;
         if (target == null)
         {
             return;
@@ -103,6 +110,20 @@ public class BuildingBallista extends BuildingCapturableNeutral
             }
         }
         return nearest;
+    }
+
+    // Цель последнего выстрела (или null, если орудие никого не держит).
+    public BattleUnitCommon getAttackTarget()
+    {
+        return attackTarget;
+    }
+
+    // Отладка: красный круг — радиус обстрела, пунктир — кому он достался в последний тик.
+    @Override
+    public void DrawDebugOverlay(SpriteBatch batch, GameWorld world)
+    {
+        DrawDebugRadius(batch, ATTACK_RANGE, Color.RED);
+        DrawDottedLineTo(batch, attackTarget, Color.RED);
     }
 
     // Установка размеров и здоровья по умолчанию.

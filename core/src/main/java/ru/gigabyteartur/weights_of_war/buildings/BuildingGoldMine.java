@@ -1,6 +1,8 @@
 package ru.gigabyteartur.weights_of_war.buildings;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import ru.gigabyteartur.weights_of_war.Fraction;
 import ru.gigabyteartur.weights_of_war.GameWorld;
 import ru.gigabyteartur.weights_of_war.TextureCache;
@@ -81,6 +83,15 @@ public class BuildingGoldMine extends BuildingCapturableNeutral
     public float getGoldRemainder()
     {
         return goldRemainder;
+    }
+
+    // Отладка: у шахты нет радиуса действия — её «цель» то же ядро, что получает доход
+    // (CreditGoldToCore). Пунктир показывает, куда золото течёт прямо сейчас, и пропадает,
+    // если ядро владельца разрушено: начислений в этот момент нет.
+    @Override
+    public void DrawDebugOverlay(SpriteBatch batch, GameWorld world)
+    {
+        DrawDottedLineTo(batch, IsOwned() ? world.FindOwnCore(this) : null, Color.GOLD);
     }
 
     // Установка размеров и здоровья по умолчанию.

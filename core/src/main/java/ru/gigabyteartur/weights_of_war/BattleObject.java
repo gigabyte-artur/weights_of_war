@@ -2,6 +2,7 @@ package ru.gigabyteartur.weights_of_war;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import ru.gigabyteartur.weights_of_war.ui.Effects;
@@ -178,6 +179,88 @@ public abstract class BattleObject extends PlacedObject
     protected Texture getDrawTexture()
     {
         return mainTexture;
+    }
+
+    // Белая текстура круга для отладочных радиусов (общая, создаётся лениво).
+    private static Texture radiusCircle;
+
+    private static Texture getRadiusCircle()
+    {
+        if (radiusCircle == null)
+        {
+            int size = 64;
+            Pixmap pixmap = new Pixmap(size, size, Pixmap.Format.RGBA8888);
+            pixmap.setColor(Color.WHITE);
+            pixmap.fillCircle(size / 2, size / 2, size / 2);
+            radiusCircle = new Texture(pixmap);
+            pixmap.dispose();
+        }
+        return radiusCircle;
+    }
+
+    // Отрисовка полупрозрачного круга заданного радиуса вокруг центра объекта.
+    // Прозрачность берётся из цвета: круг обзора юнита почти незаметен, зона здания
+    // читается цветной заливкой.
+    protected void DrawRadiusCircle(SpriteBatch batch, int radius, Color color)
+    {
+        if (radius <= 0)
+        {
+            return;
+        }
+
+        float centerX = getX() + getWidth() / 2f;
+        float centerY = getY() + getHeight() / 2f;
+        float diameter = radius * 2f;
+
+        batch.setColor(color);
+        batch.draw(getRadiusCircle(), centerX - radius, centerY - radius, diameter, diameter);
+        batch.setColor(WHITE);
+    }
+
+    // Рисует пунктирную линию от центра объекта к центру цели заданным цветом.
+    protected void DrawDottedLineTo(SpriteBatch batch, BattleObject target, Color color)
+    {
+        if (target == null || target.IsDead())
+        {
+            return;
+        }
+
+        float x1 = getX() + getWidth() / 2f;
+        float y1 = getY() + getHeight() / 2f;
+        float x2 = target.getX() + target.getWidth() / 2f;
+        float y2 = target.getY() + target.getHeight() / 2f;
+
+        float dx = x2 - x1;
+        float dy = y2 - y1;
+        float distance = (float) Math.sqrt(dx * dx + dy * dy);
+        if (distance <= 0f)
+        {
+            return;
+        }
+
+        float dashLength = 8f;
+        float gapLength = 6f;
+        float thickness = 3f;
+
+        float ux = dx / distance;
+        float uy = dy / distance;
+        float rotation = (float) Math.toDegrees(Math.atan2(dy, dx));
+
+        batch.setColor(color);
+
+        float t = 0f;
+        while (t < distance)
+        {
+            float segment = Math.min(dashLength, distance - t);
+            float cx = x1 + ux * (t + segment / 2f);
+            float cy = y1 + uy * (t + segment / 2f);
+
+            batch.draw(getWhitePixel(), cx, cy - thickness / 2f, 0f, thickness / 2f, segment, thickness, 1f, 1f, rotation, 0, 0, 1, 1, false, false);
+
+            t += segment + gapLength;
+        }
+
+        batch.setColor(WHITE);
     }
 
     // Отрисовка боевого объекта.

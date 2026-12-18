@@ -5,6 +5,7 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingCapturableNeutral;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
@@ -198,6 +199,13 @@ public class GameWorld {
             if (debugMode && unit instanceof BattleUnitCommon)
             {
                 ((BattleUnitCommon) unit).DrawVisibilityCircle(batch);
+            }
+            // Нейтральные здания показывают свою зону и цель: без этого радиус 250
+            // неотличим от радиуса 500, а «кого бьёт баллиста» видно лишь в панели
+            // выбранного здания.
+            if (debugMode && unit instanceof BuildingCapturableNeutral)
+            {
+                ((BuildingCapturableNeutral) unit).DrawDebugOverlay(batch, this);
             }
 
             unit.Show(batch);

@@ -1,6 +1,8 @@
 package ru.gigabyteartur.weights_of_war.buildings;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import ru.gigabyteartur.weights_of_war.GameWorld;
 import ru.gigabyteartur.weights_of_war.TextureCache;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
@@ -93,6 +95,14 @@ public class BuildingLifeWell extends BuildingCapturableNeutral
     public BattleUnitCommon getHealTarget()
     {
         return healTarget;
+    }
+
+    // Отладка: зелёный круг — радиус лечения, пунктир — кого колодец держит в канале.
+    @Override
+    public void DrawDebugOverlay(SpriteBatch batch, GameWorld world)
+    {
+        DrawDebugRadius(batch, HEAL_RANGE, Color.GREEN);
+        DrawDottedLineTo(batch, healTarget, Color.GREEN);
     }
 
     // Установка размеров и здоровья по умолчанию.

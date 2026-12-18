@@ -1,8 +1,11 @@
 package ru.gigabyteartur.weights_of_war.buildings;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import ru.gigabyteartur.weights_of_war.Fraction;
 import ru.gigabyteartur.weights_of_war.GameWorld;
+import ru.gigabyteartur.weights_of_war.ui.UiTheme;
 
 // Нейтральное здание, которое нельзя разрушить: ноль здоровья означает не гибель,
 // а переход под контроль фракции, нанёсшей последний удар. Здание остаётся в мире
@@ -11,8 +14,14 @@ import ru.gigabyteartur.weights_of_war.GameWorld;
 public abstract class BuildingCapturableNeutral extends BattleBuildingCommon
 {
     public final static float CAPTURE_PROTECTION_TIME = 30f; // Неуязвимость после захвата, игровых секунд.
+    // Заливка круга радиуса слабее юнитовой: зданий на карте мало, и их зоны должны
+    // читаться сразу, но не спорить со спрайтами и полосками здоровья.
+    private final static float RADIUS_FILL_ALPHA = 0.12f;
 
     private float protectionTimer = 0f;                      // Остаток неуязвимости, игровые секунды.
+
+    // Scratch-цвет заливки: отрисовка идёт каждый кадр, new Color() в цикле — мусор.
+    private final static Color radiusFill = new Color();
 
     public BuildingCapturableNeutral()
     {
@@ -71,5 +80,19 @@ public abstract class BuildingCapturableNeutral extends BattleBuildingCommon
     {
         Fraction owner = getFraction();
         return owner != null && owner != GameWorld.NEUTRAL_FRACTION;
+    }
+
+    // Отладочные данные здания на карте: зона действия и активная цель. Рисуют только те
+    // здания, у которых есть на что влиять; у шахты это канал золота, у колодца и баллисты
+    // — радиус. По умолчанию пусто, чтобы новое нейтральное здание не обязали что-то показывать.
+    public void DrawDebugOverlay(SpriteBatch batch, GameWorld world)
+    {
+    }
+
+    // Круг зоны действия в цвет действия: та же логика, что у юнитового круга обзора,
+    // только цвет говорит о назначении радиуса, а не о видимости.
+    protected void DrawDebugRadius(SpriteBatch batch, int radius, Color color)
+    {
+        DrawRadiusCircle(batch, radius, UiTheme.withAlpha(color, RADIUS_FILL_ALPHA, radiusFill));
     }
 }
