@@ -17,9 +17,9 @@ public class BuildingLifeWell extends BuildingCapturableNeutral
     public final static int DEFAULT_HEIGHT = 80;             // Высота колодца.
     public final static int DEFAULT_MAX_HEALTH = 500;        // Прочность колодца: её нельзя снизить навсегда.
     public final static int HEAL_RANGE = 250;                // Радиус действия, px.
-    // Скорость лечения задана через жреца, а не литералом: «втрое быстрее жреца»
+    // Скорость лечения задана через жреца, а не литералом: «вшестеро быстрее жреца»
     // должно переживать ребаланс жреца, не рассинхронизируясь с ним.
-    public final static float HEAL_PER_SECOND = 3f * UnitPriest.HEAL_PER_SECOND;
+    public final static float HEAL_PER_SECOND = 6f * UnitPriest.HEAL_PER_SECOND;
 
     private float healAccum = 0f;                      // Накопленный дробный объём лечения.
     private BattleUnitCommon healTarget;               // Текущая цель канала (или null).

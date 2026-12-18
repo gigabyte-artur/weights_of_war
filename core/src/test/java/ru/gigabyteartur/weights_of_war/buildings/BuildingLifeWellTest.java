@@ -76,7 +76,7 @@ public class BuildingLifeWellTest extends HeadlessGdxTest
     }
 
     // За одну игровую секунду захваченный колодец возвращает союзнику ровно
-    // HEAL_PER_SECOND здоровья — 6 HP/сек при скорости 6 это 12 HP за 20 кадров.
+    // HEAL_PER_SECOND здоровья — 12 HP/сек при скорости 6 это 24 HP за 20 кадров.
     @Test
     public void ownedWellHealsAllyPerGameSecond()
     {
@@ -91,15 +91,15 @@ public class BuildingLifeWellTest extends HeadlessGdxTest
             well.Update(world);
         }
 
-        assertEquals(52, ally.getHealth(), "две игровые секунды по 3 скорости жреца = 12 HP");
+        assertEquals(64, ally.getHealth(), "две игровые секунды по 6 скоростей жреца = 24 HP");
     }
 
-    // Скорость колодца выражена через жреца: «втрое быстрее» обязано пережить
+    // Скорость колодца выражена через жреца: «вшестеро быстрее» обязано пережить
     // ребаланс жреца, не рассинхронизировавшись с ним.
     @Test
-    public void healRateIsThreeTimesPriest()
+    public void healRateIsSixTimesPriest()
     {
-        assertEquals(3f * UnitPriest.HEAL_PER_SECOND, BuildingLifeWell.HEAL_PER_SECOND, 0f);
+        assertEquals(6f * UnitPriest.HEAL_PER_SECOND, BuildingLifeWell.HEAL_PER_SECOND, 0f);
     }
 
     // Нейтральный колодец не лечит никого: сила просыпается вместе с владельцем.
@@ -126,7 +126,7 @@ public class BuildingLifeWellTest extends HeadlessGdxTest
     }
 
     // Лечения «про запас» нет: разовое применение не может поднять здоровье выше
-    // потолка. Скорость 60 за кадр даёт 6 HP сразу — при 2 HP до потолка лишнее
+    // потолка. Скорость 60 за кадр даёт 12 HP сразу — при 2 HP до потолка лишнее
     // сгорает, а не улетает сверх максимума.
     @Test
     public void wellNeverHealsAboveMaxHealth()
@@ -167,7 +167,7 @@ public class BuildingLifeWellTest extends HeadlessGdxTest
             well.Update(world);
         }
 
-        assertEquals(42, badlyWounded.getHealth(), "лечится самый раненый");
+        assertEquals(54, badlyWounded.getHealth(), "лечится самый раненый");
         assertEquals(70, slightlyWounded.getHealth(), "остальной союзник ждёт своей очереди");
     }
 
