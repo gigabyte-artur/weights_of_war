@@ -2,6 +2,7 @@ package ru.gigabyteartur.weights_of_war;
 
 import org.junit.jupiter.api.Test;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
@@ -205,6 +206,68 @@ public class GameWorldLayoutTest extends HeadlessGdxTest
             }
         }
         assertEquals(GameWorld.LIFE_WELL_COUNT, wellCount);
+    }
+
+    // Баллисты: BALLISTA_COUNT штук, все нейтральны, целиком в мире и не ближе
+    // GOLD_MINE_BUILDING_DISTANCE между центрами к ЛЮБОМУ зданию — тому же правилу,
+    // что и шахты с колодцами, потому что ставятся той же раскладкой.
+    @Test
+    public void ballistasStandNeutralAndClearOfEveryBuilding()
+    {
+        for (int seed = 0; seed < 200; seed++)
+        {
+            GameWorld world = new GameWorld();
+            world.InitTeams(true, new java.util.Random(seed));
+
+            int ballistaCount = 0;
+            for (PlacedObject object : world.GetUnits())
+            {
+                if (!(object instanceof BuildingBallista))
+                {
+                    continue;
+                }
+                BuildingBallista ballista = (BuildingBallista) object;
+                ballistaCount++;
+                assertEquals(GameWorld.NEUTRAL_FRACTION, ballista.getFraction(),
+                        "seed " + seed + ": баллиста ставится нейтральной");
+                assertTrue(ballista.getX() >= world.getWorldLeft() && ballista.getY() >= world.getWorldBottom()
+                                && ballista.getX() + ballista.getWidth() <= world.getWorldRight()
+                                && ballista.getY() + ballista.getHeight() <= world.getWorldTop(),
+                        "seed " + seed + ": баллиста выходит за границы мира");
+
+                for (PlacedObject other : world.GetUnits())
+                {
+                    if (!(other instanceof BattleBuildingCommon) || other == ballista)
+                    {
+                        continue;
+                    }
+                    BattleBuildingCommon building = (BattleBuildingCommon) other;
+                    float centerDistance = CenterDistance(ballista, building);
+                    assertTrue(centerDistance >= GameWorld.GOLD_MINE_BUILDING_DISTANCE,
+                            "seed " + seed + ": баллиста ближе " + GameWorld.GOLD_MINE_BUILDING_DISTANCE
+                                    + " px к зданию " + building.GetClassName() + " (" + centerDistance + " px)");
+                }
+            }
+            assertEquals(GameWorld.BALLISTA_COUNT, ballistaCount, "seed " + seed + ": баллист в мире");
+        }
+    }
+
+    // Прежний мир из четырёх фракций (Init) получает баллисты на тех же правах.
+    @Test
+    public void legacyWorldAlsoHasBallistas()
+    {
+        GameWorld world = new GameWorld();
+        world.Init();
+
+        int ballistaCount = 0;
+        for (PlacedObject object : world.GetUnits())
+        {
+            if (object instanceof BuildingBallista)
+            {
+                ballistaCount++;
+            }
+        }
+        assertEquals(GameWorld.BALLISTA_COUNT, ballistaCount);
     }
 
     // Расстояние между центрами зданий: GetDistance считает по левым верхним углам

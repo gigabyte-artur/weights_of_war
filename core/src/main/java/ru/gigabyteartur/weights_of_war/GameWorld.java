@@ -6,6 +6,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
@@ -55,6 +56,9 @@ public class GameWorld {
     // Сколько колодцев жизни появляется в мире. Меньше шахт: колодец не кормит золотом,
     // но лечит всю войну вокруг себя, и спор за каждую точку стоит дороже.
     public final static int LIFE_WELL_COUNT = 3;
+    // Сколько баллист появляется в мире: столько же, сколько колодцев — оба здания
+    // не кормят золотом, но меняют ход боя вокруг своей точки.
+    public final static int BALLISTA_COUNT = 3;
     // Золотая шахта ставится не ближе этого расстояния между центрами к любому зданию,
     // своего цвета или чужого, px.
     public final static int GOLD_MINE_BUILDING_DISTANCE = 500;
@@ -311,11 +315,12 @@ public class GameWorld {
             units.add(tower);
         }
         // Золотые шахты ставятся последними: зазор в GOLD_MINE_BUILDING_DISTANCE держится
-        // от уже размещённых ядер и башен, а не наоборот. Колодцы — после шахт, поэтому
-        // обходят и здания фракций, и поставленные шахты.
+        // от уже размещённых ядер и башен, а не наоборот. Колодцы и баллисты — после шахт,
+        // поэтому обходят и здания фракций, и поставленные до них нейтральные здания.
         Random neutralSpotRandom = random != null ? random : new Random();
         PlaceGoldMines(neutralSpotRandom);
         PlaceLifeWells(neutralSpotRandom);
+        PlaceBallistas(neutralSpotRandom);
         // Первый лагерь варваров появится позже: интервал бросается от того же зерна.
         campRandom = neutralSpotRandom;
         nextCampSpawnSeconds = RollCampSpawnInterval(campRandom);
@@ -509,6 +514,29 @@ public class GameWorld {
                     center[1] - BuildingLifeWell.DEFAULT_HEIGHT / 2);
             well.setFraction(NEUTRAL_FRACTION);
             units.add(well);
+        }
+    }
+
+    // Размещает BALLISTA_COUNT нейтральных баллист — по тому же правилу зазора,
+    // что шахты и колодцы, и после них: баллиста обходит ядра, башни, шахты,
+    // колодцы и поставленные до неё баллисты.
+    private void PlaceBallistas(Random random)
+    {
+        for (int i = 0; i < BALLISTA_COUNT; i++)
+        {
+            int[] center = FindNeutralBuildingCenter(random, BuildingBallista.DEFAULT_WIDTH,
+                    BuildingBallista.DEFAULT_HEIGHT, GOLD_MINE_BUILDING_DISTANCE);
+            if (center == null)
+            {
+                System.out.println("Ballista: точка не ближе " + GOLD_MINE_BUILDING_DISTANCE
+                        + " px к зданиям не найдена, баллиста " + (i + 1) + " пропущена");
+                return;
+            }
+            BuildingBallista ballista = new BuildingBallista(
+                    center[0] - BuildingBallista.DEFAULT_WIDTH / 2,
+                    center[1] - BuildingBallista.DEFAULT_HEIGHT / 2);
+            ballista.setFraction(NEUTRAL_FRACTION);
+            units.add(ballista);
         }
     }
 

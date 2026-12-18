@@ -7,6 +7,7 @@ import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
@@ -176,6 +177,17 @@ public class MiniMap
             UiTheme.rect(batch, cx - half, cy - half, MINE_SQUARE, MINE_SQUARE,
                     UiTheme.withAlpha(faction, 0.9f, tmpColor));
             UiWidgets.factionDot(batch, cx, cy, MINE_DOT, UiTheme.HP_HIGH);
+            return;
+        }
+
+        // Баллиста — тот же квадрат, но с красной точкой: спорное нейтральное здание,
+        // которое стреляет, читается акцентом цвета.
+        if (object instanceof BuildingBallista)
+        {
+            float half = MINE_SQUARE / 2f;
+            UiTheme.rect(batch, cx - half, cy - half, MINE_SQUARE, MINE_SQUARE,
+                    UiTheme.withAlpha(faction, 0.9f, tmpColor));
+            UiWidgets.factionDot(batch, cx, cy, MINE_DOT, UiTheme.HP_LOW);
             return;
         }
 
