@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.units.UnitSwordman;
 
@@ -83,7 +84,7 @@ public class GameWorldLayoutTest extends HeadlessGdxTest
         }
     }
 
-    // Золотые шахты: три штуки, все нейтральные, целиком в мире и не ближе
+    // Золотые шахты: GOLD_MINE_COUNT штук, все нейтральные, целиком в мире и не ближе
     // GOLD_MINE_BUILDING_DISTANCE между центрами к ЛЮБОМУ зданию — своему или чужому.
     @Test
     public void goldMinesStandNeutralAndClearOfEveryBuilding()
@@ -142,6 +143,68 @@ public class GameWorldLayoutTest extends HeadlessGdxTest
             }
         }
         assertEquals(GameWorld.GOLD_MINE_COUNT, mineCount);
+    }
+
+    // Колодцы жизни: LIFE_WELL_COUNT штук, все нейтральны, целиком в мире и не ближе
+    // GOLD_MINE_BUILDING_DISTANCE между центрами к ЛЮБОМУ зданию — тому же правилу,
+    // что и шахты, потому что ставятся той же раскладкой.
+    @Test
+    public void lifeWellsStandNeutralAndClearOfEveryBuilding()
+    {
+        for (int seed = 0; seed < 200; seed++)
+        {
+            GameWorld world = new GameWorld();
+            world.InitTeams(true, new java.util.Random(seed));
+
+            int wellCount = 0;
+            for (PlacedObject object : world.GetUnits())
+            {
+                if (!(object instanceof BuildingLifeWell))
+                {
+                    continue;
+                }
+                BuildingLifeWell well = (BuildingLifeWell) object;
+                wellCount++;
+                assertEquals(GameWorld.NEUTRAL_FRACTION, well.getFraction(),
+                        "seed " + seed + ": колодец ставится нейтральным");
+                assertTrue(well.getX() >= world.getWorldLeft() && well.getY() >= world.getWorldBottom()
+                                && well.getX() + well.getWidth() <= world.getWorldRight()
+                                && well.getY() + well.getHeight() <= world.getWorldTop(),
+                        "seed " + seed + ": колодец выходит за границы мира");
+
+                for (PlacedObject other : world.GetUnits())
+                {
+                    if (!(other instanceof BattleBuildingCommon) || other == well)
+                    {
+                        continue;
+                    }
+                    BattleBuildingCommon building = (BattleBuildingCommon) other;
+                    float centerDistance = CenterDistance(well, building);
+                    assertTrue(centerDistance >= GameWorld.GOLD_MINE_BUILDING_DISTANCE,
+                            "seed " + seed + ": колодец ближе " + GameWorld.GOLD_MINE_BUILDING_DISTANCE
+                                    + " px к зданию " + building.GetClassName() + " (" + centerDistance + " px)");
+                }
+            }
+            assertEquals(GameWorld.LIFE_WELL_COUNT, wellCount, "seed " + seed + ": колодцев в мире");
+        }
+    }
+
+    // Прежний мир из четырёх фракций (Init) получает колодцы на тех же правах.
+    @Test
+    public void legacyWorldAlsoHasLifeWells()
+    {
+        GameWorld world = new GameWorld();
+        world.Init();
+
+        int wellCount = 0;
+        for (PlacedObject object : world.GetUnits())
+        {
+            if (object instanceof BuildingLifeWell)
+            {
+                wellCount++;
+            }
+        }
+        assertEquals(GameWorld.LIFE_WELL_COUNT, wellCount);
     }
 
     // Расстояние между центрами зданий: GetDistance считает по левым верхним углам

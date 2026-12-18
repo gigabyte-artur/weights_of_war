@@ -5,19 +5,16 @@ import ru.gigabyteartur.weights_of_war.Fraction;
 import ru.gigabyteartur.weights_of_war.GameWorld;
 import ru.gigabyteartur.weights_of_war.TextureCache;
 
-// Золотая шахта: неразрушаемое здание. Нуль здоровья означает не гибель, а переход
-// под контроль фракции, нанёсшей последний удар, — здание остаётся в мире с полным
-// здоровьем. Владелец получает GOLD_PER_SECOND золота в игровую секунду на своё ядро.
-public class BuildingGoldMine extends BattleBuildingCommon
+// Золотая шахта: неразрушаемое нейтральное здание (правила захвата — в базовом классе).
+// Владелец получает GOLD_PER_SECOND золота в игровую секунду на своё ядро.
+public class BuildingGoldMine extends BuildingCapturableNeutral
 {
     public final static int DEFAULT_WIDTH = 80;          // Ширина шахты.
     public final static int DEFAULT_HEIGHT = 80;         // Высота шахты.
     public final static int DEFAULT_MAX_HEALTH = 500;    // Прочность шахты: её нельзя снизить навсегда.
     public final static int GOLD_PER_SECOND = 8;         // Золото владельцу в игровую секунду.
-    public final static float CAPTURE_PROTECTION_TIME = 30f; // Неуязвимость после захвата, игровых секунд.
 
     private float goldRemainder = 0f;                    // Накопленная дробная часть начислений.
-    private float protectionTimer = 0f;                  // Остаток неуязвимости после захвата, игровые секунды.
 
     public BuildingGoldMine()
     {
@@ -46,13 +43,7 @@ public class BuildingGoldMine extends BattleBuildingCommon
     @Override
     public void Update(GameWorld world)
     {
-        // Отсчёт защиты идёт в игровом времени, как доход и таймеры башни:
-        // при скорости 2 неуязвимость длится 15 реальных секунд.
-        if (protectionTimer > 0f)
-        {
-            protectionTimer = Math.max(0f, protectionTimer
-                    - Gdx.graphics.getDeltaTime() * world.getGameSpeed());
-        }
+        super.Update(world);
 
         // Нейтральная шахта золота не приносит: владельцем считается только реальная фракция.
         if (!IsOwned())
@@ -73,37 +64,17 @@ public class BuildingGoldMine extends BattleBuildingCommon
         world.CreditGoldToCore(getFraction(), whole);
     }
 
-    // Захват: шахта переходит к фракции атакующего и встаёт с полным здоровьем.
-    // Возвращает false, если захватчику не принадлежит сторона (фракции нет) —
-    // тогда здание остаётся нейтральным и разрушение не происходит.
+    // Захват сбрасывает накопленный дробный остаток: меньше единицы золота, и новому
+    // хозяину он достался бы без его труда.
+    @Override
     public boolean Capture(Fraction captor)
     {
-        if (captor == null || captor == GameWorld.NEUTRAL_FRACTION)
+        if (!super.Capture(captor))
         {
             return false;
         }
-        setFraction(captor);
-        // Остаток прежнего владельцу не переходит: это меньше единицы золота, и новому
-        // хозяину он достался бы без его труда.
         goldRemainder = 0f;
-        setHealth(getMaxHealth());
-        // Новый владелец получает отсрочку: шахта неуязвима, пока штурмующие
-        // не дождутся конца защиты.
-        protectionTimer = CAPTURE_PROTECTION_TIME;
         return true;
-    }
-
-    // Шахта защищена от урона после захвата: удары проходят мимо до конца таймера.
-    public boolean IsCaptureProtected()
-    {
-        return protectionTimer > 0f;
-    }
-
-    // Принадлежит ли шахта реальной фракции (не нейтральной).
-    public boolean IsOwned()
-    {
-        Fraction owner = getFraction();
-        return owner != null && owner != GameWorld.NEUTRAL_FRACTION;
     }
 
     // Накопленный дробный остаток золота — для тестов скорости начисления.

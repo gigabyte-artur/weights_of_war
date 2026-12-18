@@ -7,6 +7,7 @@ import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorCommon;
 import ru.gigabyteartur.weights_of_war.commands.CommandThink;
@@ -51,6 +52,9 @@ public class GameWorld {
     private final static int TOWER_BUILDING_CLEARANCE = BuildingTower.ATTACK_RANGE;
     // Сколько золотых шахт появляется в мире.
     public final static int GOLD_MINE_COUNT = 5;
+    // Сколько колодцев жизни появляется в мире. Меньше шахт: колодец не кормит золотом,
+    // но лечит всю войну вокруг себя, и спор за каждую точку стоит дороже.
+    public final static int LIFE_WELL_COUNT = 3;
     // Золотая шахта ставится не ближе этого расстояния между центрами к любому зданию,
     // своего цвета или чужого, px.
     public final static int GOLD_MINE_BUILDING_DISTANCE = 500;
@@ -307,10 +311,13 @@ public class GameWorld {
             units.add(tower);
         }
         // Золотые шахты ставятся последними: зазор в GOLD_MINE_BUILDING_DISTANCE держится
-        // от уже размещённых ядер и башен, а не наоборот.
-        PlaceGoldMines(random != null ? random : new Random());
+        // от уже размещённых ядер и башен, а не наоборот. Колодцы — после шахт, поэтому
+        // обходят и здания фракций, и поставленные шахты.
+        Random neutralSpotRandom = random != null ? random : new Random();
+        PlaceGoldMines(neutralSpotRandom);
+        PlaceLifeWells(neutralSpotRandom);
         // Первый лагерь варваров появится позже: интервал бросается от того же зерна.
-        campRandom = random != null ? random : new Random();
+        campRandom = neutralSpotRandom;
         nextCampSpawnSeconds = RollCampSpawnInterval(campRandom);
         // Загружаем сохранённые нейросети (если есть) во все ядра.
         LoadSavedNeuroNets();
@@ -465,7 +472,8 @@ public class GameWorld {
     {
         for (int i = 0; i < GOLD_MINE_COUNT; i++)
         {
-            int[] center = FindGoldMineCenter(random);
+            int[] center = FindNeutralBuildingCenter(random, BuildingGoldMine.DEFAULT_WIDTH,
+                    BuildingGoldMine.DEFAULT_HEIGHT, GOLD_MINE_BUILDING_DISTANCE);
             if (center == null)
             {
                 System.out.println("GoldMine: точка не ближе " + GOLD_MINE_BUILDING_DISTANCE
@@ -481,13 +489,36 @@ public class GameWorld {
         }
     }
 
-    // Случайная точка карты, где центр шахты держит зазор от всех зданий; половина
-    // размера отступается от границ, чтобы спрайт целиком остался в мире. Если случайных
-    // попыток не хватило, точка ищется перебором сетки. Иначе null.
-    private int[] FindGoldMineCenter(Random random)
+    // Размещает LIFE_WELL_COUNT нейтральных колодцев жизни — по тому же правилу зазора,
+    // что шахты, и после них: колодец обходит ядра, башни, шахты и поставленные
+    // до него колодцы.
+    private void PlaceLifeWells(Random random)
     {
-        int halfWidth = BuildingGoldMine.DEFAULT_WIDTH / 2;
-        int halfHeight = BuildingGoldMine.DEFAULT_HEIGHT / 2;
+        for (int i = 0; i < LIFE_WELL_COUNT; i++)
+        {
+            int[] center = FindNeutralBuildingCenter(random, BuildingLifeWell.DEFAULT_WIDTH,
+                    BuildingLifeWell.DEFAULT_HEIGHT, GOLD_MINE_BUILDING_DISTANCE);
+            if (center == null)
+            {
+                System.out.println("LifeWell: точка не ближе " + GOLD_MINE_BUILDING_DISTANCE
+                        + " px к зданиям не найдена, колодец " + (i + 1) + " пропущен");
+                return;
+            }
+            BuildingLifeWell well = new BuildingLifeWell(
+                    center[0] - BuildingLifeWell.DEFAULT_WIDTH / 2,
+                    center[1] - BuildingLifeWell.DEFAULT_HEIGHT / 2);
+            well.setFraction(NEUTRAL_FRACTION);
+            units.add(well);
+        }
+    }
+
+    // Случайная точка карты, где центр нейтрального здания держит зазор minDistance от
+    // всех зданий; половина размера отступается от границ, чтобы спрайт целиком остался
+    // в мире. Если случайных попыток не хватило, точка ищется перебором сетки. Иначе null.
+    private int[] FindNeutralBuildingCenter(Random random, int width, int height, int minDistance)
+    {
+        int halfWidth = width / 2;
+        int halfHeight = height / 2;
         int minX = worldLeft + halfWidth;
         int maxX = worldRight - halfWidth;
         int minY = worldBottom + halfHeight;
@@ -499,7 +530,7 @@ public class GameWorld {
         {
             int centerX = minX + random.nextInt(spanX);
             int centerY = minY + random.nextInt(spanY);
-            if (IsGoldMineSpotFree(centerX, centerY))
+            if (IsBuildingSpotFree(centerX, centerY, minDistance))
             {
                 return new int[]{centerX, centerY};
             }
@@ -508,7 +539,7 @@ public class GameWorld {
         {
             for (int y = minY; y <= maxY; y += GOLD_MINE_GRID_STEP)
             {
-                if (IsGoldMineSpotFree(x, y))
+                if (IsBuildingSpotFree(x, y, minDistance))
                 {
                     return new int[]{x, y};
                 }
@@ -517,15 +548,9 @@ public class GameWorld {
         return null;
     }
 
-    // Центр шахты не ближе GOLD_MINE_BUILDING_DISTANCE к центру любого живого здания.
-    // Сторона не важна — в отличие от башенного зазора (IsBuildingClearanceKept),
-    // который смотрит только на чужие здания.
-    private boolean IsGoldMineSpotFree(int centerX, int centerY)
-    {
-        return IsBuildingSpotFree(centerX, centerY, GOLD_MINE_BUILDING_DISTANCE);
-    }
-
-    // Центр здания не ближе minDistance к центру любого живого здания.
+    // Центр здания не ближе minDistance к центру любого живого здания. Сторона не важна
+    // — в отличие от башенного зазора (IsBuildingClearanceKept), который смотрит только
+    // на чужие здания.
     private boolean IsBuildingSpotFree(int centerX, int centerY, int minDistance)
     {
         int minDistanceSquared = minDistance * minDistance;
@@ -971,7 +996,7 @@ public class GameWorld {
         // каждого ядра. Раньше CheckUnitsStagnation звался из ProduceUnits всех четырёх
         // ядер: одна генерация стоила четыре волны, и STAGNATION_WAVES=10 значило ~2.5.
         AdvanceStagnationOncePerGeneration(GetMaxGeneration());
-        // Завершение игры: остались здания только одной фракции, и прошла генерация второго поколения.
+        // Варвары — внешняя угроза, а не участники соревнования исходных команд.
         if (CheckGameOver())
         {
             gameOver = true;
@@ -979,7 +1004,7 @@ public class GameWorld {
             System.out.println("Game over.");
         }
         // Завершение игры по лимиту поколений (для headless-прогонов).
-        else if (maxGenerations > 0 && GetMaxGeneration() >= maxGenerations)
+        else if (maxGenerations > 0 && IsGenerationLimitReached())
         {
             gameOver = true;
             winnerFraction = FindWinnerByFitness();
@@ -1737,22 +1762,23 @@ public class GameWorld {
         return nearest;
     }
 
-    // Находит самого раненого живого союзника-юнита своей фракции (health < maxHealth)
-    // в пределах range от юнита, у которого ещё меньше maxHealersPerTarget лечащих жрецов.
-    // Возвращает null, если таких нет.
-    public BattleUnitCommon FindMostWoundedAlly(BattleUnitCommon unit, int range, int maxHealersPerTarget)
+    // Находит самого раненого живого союзника фракции целителя (health < maxHealth)
+    // в пределах range от целителя, у которого ещё меньше maxHealersPerTarget лечащих
+    // жрецов. Целителем бывает юнит-жрец и здание-колодец, поэтому источник — любой
+    // BattleObject. Возвращает null, если таких нет.
+    public BattleUnitCommon FindMostWoundedAlly(BattleObject healer, int range, int maxHealersPerTarget)
     {
         BattleUnitCommon best = null;
         float bestRatio = Float.MAX_VALUE;
         for (PlacedObject object : units)
         {
-            if (object == unit || !(object instanceof BattleUnitCommon) || object.IsDead())
+            if (object == healer || !(object instanceof BattleUnitCommon) || object.IsDead())
             {
                 continue;
             }
             BattleUnitCommon candidate = (BattleUnitCommon) object;
             // Пропускаем врагов (другая фракция) и объекты без фракции.
-            if (unit.getFraction() == null || candidate.getFraction() == null || unit.IsEnemy(candidate))
+            if (healer.getFraction() == null || candidate.getFraction() == null || healer.IsEnemy(candidate))
             {
                 continue;
             }
@@ -1767,7 +1793,7 @@ public class GameWorld {
                 continue;
             }
             // Первичный фильтр по осям.
-            if (Math.abs(unit.getX() - candidate.getX()) > range || Math.abs(unit.getY() - candidate.getY()) > range)
+            if (Math.abs(healer.getX() - candidate.getX()) > range || Math.abs(healer.getY() - candidate.getY()) > range)
             {
                 continue;
             }
@@ -2265,12 +2291,18 @@ public class GameWorld {
         return winner.getTeamName();
     }
 
-    // Возвращает фракцию первого живого ядра (победителя), или null.
+    private boolean IsBarbarianCore(BuildingCore core)
+    {
+        Fraction fraction = core.getFraction();
+        return fraction != null && BARBARIAN_FRACTION_NAME.equals(fraction.getName());
+    }
+
+    // Возвращает фракцию первого живого ядра исходных команд, или null.
     private Fraction FindWinnerFraction()
     {
         for (PlacedObject object : units)
         {
-            if (object instanceof BuildingCore && !object.IsDead())
+            if (object instanceof BuildingCore && !object.IsDead() && !IsBarbarianCore((BuildingCore) object))
             {
                 return ((BuildingCore) object).getFraction();
             }
@@ -2278,15 +2310,14 @@ public class GameWorld {
         return null;
     }
 
-    // Возвращает true, если среди живых ядер осталась только одна команда (или ядер нет).
-    // Фракция без команды — сама себе сторона, поэтому для старых миров поведение прежнее.
+    // Варварские ядра не учитываются: победа определяется только среди исходных команд.
     boolean IsOnlyOneTeamLeft()
     {
         Object firstKey = null;
         boolean hasFirst = false;
         for (PlacedObject object : units)
         {
-            if (object instanceof BuildingCore && !object.IsDead())
+            if (object instanceof BuildingCore && !object.IsDead() && !IsBarbarianCore((BuildingCore) object))
             {
                 Object key = Team.KeyOf(((BuildingCore) object).getFraction());
                 if (!hasFirst)
@@ -2303,12 +2334,26 @@ public class GameWorld {
         return true;
     }
 
-    // Возвращает true, если хотя бы одно ядро произвело второе поколение.
+    // Возвращает true, если хотя бы одно ядро исходных команд произвело второе поколение.
     private boolean IsSecondGenerationReached()
     {
         for (PlacedObject object : units)
         {
-            if (object instanceof BuildingCore && ((BuildingCore) object).getGenerationNumber() >= 2)
+            if (object instanceof BuildingCore && !IsBarbarianCore((BuildingCore) object)
+                    && ((BuildingCore) object).getGenerationNumber() >= 2)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean IsGenerationLimitReached()
+    {
+        for (PlacedObject object : units)
+        {
+            if (object instanceof BuildingCore && !object.IsDead() && !IsBarbarianCore((BuildingCore) object)
+                    && ((BuildingCore) object).getGenerationNumber() >= maxGenerations)
             {
                 return true;
             }
@@ -2367,7 +2412,7 @@ public class GameWorld {
         int bestFit = Integer.MIN_VALUE;
         for (PlacedObject object : units)
         {
-            if (object instanceof BuildingCore && !object.IsDead())
+            if (object instanceof BuildingCore && !object.IsDead() && !IsBarbarianCore((BuildingCore) object))
             {
                 BuildingCore core = (BuildingCore) object;
                 int totalFit = core.getNetSwordmanFit() + core.getNetArcherFit() + core.getNetShieldmanFit()
@@ -2382,10 +2427,10 @@ public class GameWorld {
         return bestFraction;
     }
 
-    // Проверяет, выполнены ли условия завершения игры (одна команда жива и прошло второе поколение).
+    // При гибели всех исходных команд партия заканчивается ничьей без ожидания второго поколения.
     private boolean CheckGameOver()
     {
-        return IsOnlyOneTeamLeft() && IsSecondGenerationReached();
+        return IsOnlyOneTeamLeft() && (FindWinnerFraction() == null || IsSecondGenerationReached());
     }
 
     // Проверяет, что область (x, y, width, height) целиком находится внутри мира

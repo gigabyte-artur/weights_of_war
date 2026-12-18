@@ -218,6 +218,219 @@ public class TeamsTest extends HeadlessGdxTest
         assertFalse(world.IsOnlyOneTeamLeft(), "живы две команды — партия не окончена");
     }
 
+    @Test
+    public void remainingTeamWinsDespiteLivingBarbarianCores() throws Exception
+    {
+        GameWorld world = new GameWorld();
+        BuildingCore barbarian = addCore(world, new Fraction("Barbarians", null), 3, true);
+        addCore(world, new Fraction("Barbarians", null), 2, true);
+        Fraction red = new Fraction("Red", null, new Team("A"));
+        addCore(world, red, 2, false);
+        addCore(world, new Fraction("Blue", null, new Team("A")), 1, false);
+        addCore(world, new Fraction("Cyan", null, new Team("B")), 2, false).setHealth(0);
+
+        world.Update();
+
+        assertTrue(world.IsOnlyOneTeamLeft());
+        assertTrue(world.IsGameOver());
+        assertSame(red, world.GetWinner());
+        assertEquals("A", world.GetWinnerTeam());
+        assertFalse(barbarian.IsDead());
+    }
+
+    @Test
+    public void multipleOriginalTeamsContinueFightingWithBarbarians() throws Exception
+    {
+        GameWorld world = new GameWorld();
+        addCore(world, new Fraction("Barbarians", null), 3, true);
+        addCore(world, new Fraction("Red", null, new Team("A")), 2, false);
+        addCore(world, new Fraction("Blue", null, new Team("B")), 2, false);
+
+        world.Update();
+
+        assertFalse(world.IsOnlyOneTeamLeft());
+        assertFalse(world.IsGameOver());
+        assertNull(world.GetWinner());
+    }
+
+    @Test
+    public void onlyBarbarianCoresLeftEndGameAsDraw() throws Exception
+    {
+        GameWorld world = new GameWorld();
+        addCore(world, new Fraction("Barbarians", null), 3, true);
+        addCore(world, new Fraction("Barbarians", null), 2, true);
+
+        world.Update();
+
+        assertTrue(world.IsGameOver());
+        assertNull(world.GetWinner());
+        assertNull(world.GetWinnerTeam());
+    }
+
+    @Test
+    public void allOriginalCoresDeadEndGameEvenBeforeSecondGeneration() throws Exception
+    {
+        GameWorld world = new GameWorld();
+        addCore(world, new Fraction("Barbarians", null), 0, true);
+        addCore(world, new Fraction("Red", null, new Team("A")), 0, false).setHealth(0);
+        addCore(world, new Fraction("Blue", null, new Team("B")), 0, false).setHealth(0);
+
+        world.Update();
+
+        assertTrue(world.IsGameOver());
+        assertNull(world.GetWinner());
+    }
+
+    @Test
+    public void barbarianSecondGenerationDoesNotUnlockOriginalTeamVictory() throws Exception
+    {
+        GameWorld world = new GameWorld();
+        addCore(world, new Fraction("Barbarians", null), 2, true);
+        addCore(world, new Fraction("Red", null, new Team("A")), 1, false);
+
+        world.Update();
+
+        assertFalse(world.IsGameOver());
+    }
+
+    @Test
+    public void deadOriginalSecondGenerationStillUnlocksVictory() throws Exception
+    {
+        GameWorld world = new GameWorld();
+        addCore(world, new Fraction("Barbarians", null), 0, true);
+        Fraction red = new Fraction("Red", null, new Team("A"));
+        addCore(world, red, 1, false);
+        addCore(world, new Fraction("Blue", null, new Team("B")), 2, false).setHealth(0);
+
+        world.Update();
+
+        assertTrue(world.IsGameOver());
+        assertSame(red, world.GetWinner());
+    }
+
+    @Test
+    public void scriptedOriginalTeamRemainsACompetitor() throws Exception
+    {
+        GameWorld world = new GameWorld();
+        Fraction green = new Fraction("Green", null, new Team("Green"));
+        addCore(world, green, 2, true);
+        BuildingCore red = addCore(world, new Fraction("Red", null, new Team("Red")), 2, false);
+        addCore(world, new Fraction("Barbarians", null), 3, true);
+
+        world.Update();
+        assertFalse(world.IsGameOver());
+        assertFalse(world.IsOnlyOneTeamLeft());
+
+        red.setHealth(0);
+        world.Update();
+
+        assertTrue(world.IsGameOver());
+        assertSame(green, world.GetWinner());
+    }
+
+    @Test
+    public void barbarianGenerationsDoNotTriggerHeadlessLimit() throws Exception
+    {
+        GameWorld world = new GameWorld();
+        world.setMaxGenerations(3);
+        addCore(world, new Fraction("Barbarians", null), 3, true);
+        addCore(world, new Fraction("Red", null, new Team("A")), 1, false);
+        addCore(world, new Fraction("Blue", null, new Team("B")), 1, false);
+
+        world.Update();
+
+        assertFalse(world.IsGameOver());
+        assertNull(world.GetWinner());
+    }
+
+    @Test
+    public void generationLimitWinnerIsNeverBarbarian() throws Exception
+    {
+        GameWorld world = new GameWorld();
+        world.setMaxGenerations(3);
+        addCore(world, new Fraction("Barbarians", null), 4, true);
+        Fraction red = new Fraction("Red", null, new Team("A"));
+        addCore(world, red, 3, false);
+        addCore(world, new Fraction("Blue", null, new Team("B")), 1, false);
+
+        world.Update();
+
+        assertTrue(world.IsGameOver());
+        assertSame(red, world.GetWinner());
+        assertEquals("A", world.GetWinnerTeam());
+    }
+
+    @Test
+    public void deadOriginalCoreDoesNotTriggerGenerationLimit() throws Exception
+    {
+        GameWorld world = new GameWorld();
+        world.setMaxGenerations(3);
+        addCore(world, new Fraction("Barbarians", null), 3, true);
+        addCore(world, new Fraction("Red", null, new Team("A")), 1, false);
+        addCore(world, new Fraction("Blue", null, new Team("B")), 1, false);
+        addCore(world, new Fraction("Cyan", null, new Team("C")), 3, false).setHealth(0);
+
+        world.Update();
+
+        assertFalse(world.IsGameOver());
+    }
+
+    @Test
+    public void drawWithBarbariansStillSavesThreeDeadOriginalDonors() throws Exception
+    {
+        GameWorld world = new GameWorld();
+        BuildingCore first = addCore(world, new Fraction("Red", null, new Team("A")), 0, false);
+        BuildingCore second = addCore(world, new Fraction("Blue", null, new Team("B")), 0, false);
+        BuildingCore third = addCore(world, new Fraction("Cyan", null, new Team("C")), 0, false);
+        assertTrue(first.ProduceUnits(world));
+        assertTrue(first.ProduceUnits(world));
+        assertTrue(second.ProduceUnits(world));
+        assertTrue(third.ProduceUnits(world));
+        NeuroNet champion = first.GetChampionNet(UnitSwordman.class);
+        addCore(world, new Fraction("Barbarians", null), 10, true);
+        for (PlacedObject object : world.GetUnits())
+        {
+            if (object instanceof BattleObject
+                    && !"Barbarians".equals(((BattleObject) object).getFraction().getName()))
+            {
+                ((BattleObject) object).setHealth(0);
+            }
+        }
+
+        world.Update();
+        assertTrue(world.IsGameOver());
+        assertNull(world.GetWinner());
+        world.SaveBestNetworks();
+
+        String[] types = {"Swordman", "Archer", "Shieldman", "Priest", "Scout"};
+        String[] suffixes = {"", "_2", "_3"};
+        for (String type : types)
+        {
+            for (String suffix : suffixes)
+            {
+                assertTrue(new File(savesDir, type + suffix + ".xml").isFile());
+            }
+        }
+        assertEquals(15, savesDir.listFiles().length);
+        NeuroNet loaded = new NeuroNet();
+        assertTrue(loaded.LoadFromFile(new File(savesDir, "Swordman.xml").getAbsolutePath()));
+        assertEquals(weightsOf(champion), weightsOf(loaded));
+    }
+
+    private static BuildingCore addCore(GameWorld world, Fraction fraction, int generation, boolean scripted)
+            throws Exception
+    {
+        BuildingCore core = new BuildingCore(0, 0);
+        core.setFraction(fraction);
+        core.setScripted(scripted);
+        core.setGold(0);
+        java.lang.reflect.Field field = BuildingCore.class.getDeclaredField("GenerationNumber");
+        field.setAccessible(true);
+        field.setInt(core, generation);
+        world.AddUnit(core);
+        return core;
+    }
+
     // --- InitTeams: 10 ядер / 10 команд, все обучающиеся ---
 
     @Test

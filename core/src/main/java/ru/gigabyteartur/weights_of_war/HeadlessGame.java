@@ -66,6 +66,7 @@ public class HeadlessGame extends ApplicationAdapter
         TextureCache.PutTexture("core.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("tower.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("goldmine.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
+        TextureCache.PutTexture("lifewell.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("swordman.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("archer.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("shieldman.png", new Texture(1, 1, Pixmap.Format.RGBA8888));

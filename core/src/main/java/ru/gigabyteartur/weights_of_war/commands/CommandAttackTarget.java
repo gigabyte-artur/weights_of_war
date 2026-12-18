@@ -3,8 +3,8 @@ package ru.gigabyteartur.weights_of_war.commands;
 import com.badlogic.gdx.Gdx;
 import ru.gigabyteartur.weights_of_war.BattleObject;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingCapturableNeutral;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
-import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 import ru.gigabyteartur.weights_of_war.units.UnitShieldman;
@@ -64,9 +64,9 @@ public class CommandAttackTarget extends CommandUnit
         {
             return true;
         }
-        // Шахта под защитой захвата неуязвима: приказ жив, но удар проходит мимо —
+        // Здание под защитой захвата неуязвимо: приказ жив, но удар проходит мимо —
         // без урона, фитнеса и метки «атакован». Штурм возобновится, когда защита истечёт.
-        if (target instanceof BuildingGoldMine && ((BuildingGoldMine) target).IsCaptureProtected())
+        if (target instanceof BuildingCapturableNeutral && ((BuildingCapturableNeutral) target).IsCaptureProtected())
         {
             return false;
         }
@@ -115,12 +115,13 @@ public class CommandAttackTarget extends CommandUnit
                     {
                         world.CreditKillGold(unit, BuildingCore.GOLD_REWARD_CORE);
                     }
-                    else if (target instanceof BuildingGoldMine)
+                    else if (target instanceof BuildingCapturableNeutral)
                     {
-                        // Шахта неразрушаема: ноль здоровья — это захват, а не гибель.
-                        // Золота за него нет, зато есть поток от самой шахты, поэтому
-                        // награда выражается приспособленностью того, кто добил прочность.
-                        if (((BuildingGoldMine) target).Capture(unit.getFraction()))
+                        // Нейтральное здание неразрушаемо: ноль здоровья — это захват,
+                        // а не гибель. Золота за него нет, зато есть польза от самого
+                        // здания, поэтому награда выражается приспособленностью того,
+                        // кто добил прочность.
+                        if (((BuildingCapturableNeutral) target).Capture(unit.getFraction()))
                         {
                             unit.IncreaseFit(BattleUnitCommon.CAPTURE_FIT_BONUS,
                                     BattleUnitCommon.FitType.CAPTURED_BUILDING);
