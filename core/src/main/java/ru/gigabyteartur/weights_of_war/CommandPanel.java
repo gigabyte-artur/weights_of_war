@@ -12,7 +12,12 @@ import java.util.Comparator;
 import java.util.function.ToIntFunction;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingCapturableNeutral;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.commands.CommandUnit;
 import ru.gigabyteartur.weights_of_war.ui.GameFonts;
@@ -51,8 +56,8 @@ public class CommandPanel
     private final static float HEALTH_BAR = 9f;                               // Толщина полосы здоровья в инспекторе, px.
     private final static float PORTRAIT_SIZE = 240f;                          // Предельный размер портрета объекта, px.
     private final static float PORTRAIT_MIN_ROOM = 110f;                      // Меньше этого места портрет не рисуется, px.
-    private final static int TOWER_TARGET_ROWS = 4;                           // Строок списка целей башни не больше.
-    private final static float TOWER_TARGET_ROW = 20f;                        // Шаг строк списка целей, px.
+    private final static int ATTACK_TARGET_ROWS = 4;                          // Строок списка целей не больше.
+    private final static float ATTACK_TARGET_ROW = 20f;                       // Шаг строк списка целей, px.
     private final static int SUMMARY_ROWS = 4;                                // Строки сводки в пустом инспекторе.
 
     // Кирпичный тайл 512 px рисуется мельче своего пиксельного размера (как трава
@@ -62,6 +67,8 @@ public class CommandPanel
 
     private final static String NO_TEAM = "нет";                              // Подпись фракции без команды.
     private final static String NO_FACTION = "Нет";
+    private final static String NO_OWNER = "нейтральное";                      // Владелец здания, которое ещё не захвачено.
+    private final static String NO_VALUE = "—";                               // Метрики нет: цель не выбрана, ядро разрушено.
 
     // Подсказки заведомо короче ширины панели: многоточие в конце строки читается
     // как «разработчик не померил».
@@ -350,6 +357,14 @@ public class CommandPanel
         {
             contentBottom = ShowTowerInfo(batch, (BuildingTower) selected, world, left, right);
         }
+        else if (selected instanceof BuildingCapturableNeutral)
+        {
+            contentBottom = ShowCapturableNeutralInfo(batch, (BuildingCapturableNeutral) selected, world, left, right);
+        }
+        else if (selected instanceof BuildingBarbarianCamp)
+        {
+            contentBottom = ShowCampInfo(batch, (BuildingBarbarianCamp) selected, left, right);
+        }
         else if (selected instanceof BattleUnitCommon)
         {
             contentBottom = ShowUnitStats(batch, (BattleUnitCommon) selected, world, left, right);
@@ -609,13 +624,20 @@ public class CommandPanel
     // Полоса здоровья с числами: цвет сразу говорит о состоянии, числа оставляют точность.
     private float DrawHealthRow(SpriteBatch batch, BattleObject object, float x, float width, float y)
     {
+        return DrawHealthRow(batch, object, x, width, y, "Здоровье");
+    }
+
+    // Та же полоса с другой подписью: у захватываемого здания ноль означает переход
+    // к захватчику, а не гибель, и называть эту шкалу «здоровьем» значит обещать снос.
+    private float DrawHealthRow(SpriteBatch batch, BattleObject object, float x, float width, float y, String caption)
+    {
         float ratio = object.getMaxHealth() > 0 ? (float) object.getHealth() / object.getMaxHealth() : 0f;
         UiTheme.healthColor(ratio, tmpColor);
 
         BitmapFont font = GameFonts.body();
         float textHeight = GameFonts.heightOf(font);
         font.setColor(UiTheme.LABEL);
-        font.draw(batch, "Здоровье", x, y);
+        font.draw(batch, caption, x, y);
         font.setColor(tmpColor);
         String value = object.getHealth() + " / " + object.getMaxHealth();
         font.draw(batch, value, x + width - GameFonts.widthOf(font, value), y);
@@ -769,13 +791,138 @@ public class CommandPanel
         y = StatRow(batch, font, x, y, width, "Перезарядка", Seconds(BuildingTower.ATTACK_INTERVAL), UiTheme.VALUE);
         y = StatRow(batch, font, x, y, width, "Возрождение", Seconds(BuildingTower.RESPAWN_TIME), UiTheme.LABEL);
 
-        return ShowTowerTargets(batch, tower, world, x, right, y);
+        return ShowTargetsInRadius(batch, tower, world, BuildingTower.ATTACK_RANGE, x, right, y);
     }
 
-    // Цели в радиусе атаки, ближние первыми — тот же выбор, который башня делает сама
-    // (BuildingTower.FindTarget). Игрок смотрит на башню, чтобы понять, прикрывает ли
-    // она что-нибудь, и «0 врагов» отвечает на этот вопрос не хуже списка.
-    private float ShowTowerTargets(SpriteBatch batch, BuildingTower tower, GameWorld world, float x, float right, float y)
+    // ------------------------------------------------------------------ нейтральные здания
+
+    // Карточка захватываемого нейтрального здания — по образцу башни: заголовок,
+    // прочность, состояние владения и то, на что здание влияет прямо сейчас. Курсор
+    // такое здание выделял и раньше, но панель на нём молчала: ветки ядро/башня/юнит
+    // не покрывали ни шахту, ни колодец, ни баллисту, и под выделением висела тёмная
+    // пустая плашка.
+    private float ShowCapturableNeutralInfo(SpriteBatch batch, BuildingCapturableNeutral building,
+                                           GameWorld world, float x, float right)
+    {
+        float width = right - x;
+        float y = DrawHeader(batch, building, x, right, width);
+        y = DrawHealthRow(batch, building, x, width, y, "Прочность");
+
+        UiWidgets.divider(batch, x, y + 8f, width);
+        y -= 14f;
+
+        BitmapFont font = GameFonts.body();
+        y = StatRow(batch, font, x, y, width, "Владелец", OwnerLine(building),
+                building.IsOwned() ? UiTheme.VALUE : UiTheme.LABEL);
+        y = StatRow(batch, font, x, y, width, "Защита", ProtectionLine(building.getProtectionTimer()),
+                building.IsCaptureProtected() ? UiTheme.HP_HIGH : UiTheme.LABEL);
+
+        if (building instanceof BuildingBallista)
+        {
+            return ShowBallistaRows(batch, (BuildingBallista) building, world, x, right, y);
+        }
+        if (building instanceof BuildingLifeWell)
+        {
+            return ShowLifeWellRows(batch, (BuildingLifeWell) building, world, x, right, y);
+        }
+        if (building instanceof BuildingGoldMine)
+        {
+            return ShowGoldMineRows(batch, (BuildingGoldMine) building, world, x, right, y);
+        }
+        return y;
+    }
+
+    // Баллиста унаследовала параметры выстрела от башни (константы заданы через
+    // BuildingTower), поэтому и карточка у неё строится из тех же величин.
+    private float ShowBallistaRows(SpriteBatch batch, BuildingBallista ballista, GameWorld world,
+                                   float x, float right, float y)
+    {
+        BitmapFont font = GameFonts.body();
+        float width = right - x;
+        y = StatRow(batch, font, x, y, width, "Урон", String.valueOf(BuildingBallista.ATTACK_DAMAGE), UiTheme.VALUE);
+        y = StatRow(batch, font, x, y, width, "Радиус атаки", String.valueOf(BuildingBallista.ATTACK_RANGE), UiTheme.VALUE);
+        y = StatRow(batch, font, x, y, width, "Перезарядка", Seconds(BuildingBallista.ATTACK_INTERVAL), UiTheme.VALUE);
+        y = StatRow(batch, font, x, y, width, "Орудие", ActivationLine(ballista.IsOwned()),
+                ballista.IsOwned() ? UiTheme.HP_HIGH : UiTheme.LABEL);
+
+        // Нейтральная баллиста не стреляет (BuildingBallista.Update), и список врагов
+        // под строкой «спит» читался бы как работающее орудие.
+        if (!ballista.IsOwned())
+        {
+            return y;
+        }
+        return ShowTargetsInRadius(batch, ballista, world, BuildingBallista.ATTACK_RANGE, x, right, y);
+    }
+
+    // Колодец лечит одного самого раненого союзника — карточка показывает и зону,
+    // и кого именно он держит в канале, иначе «радиус 250» неотличим от молчаливой
+    // очереди из жрецов.
+    private float ShowLifeWellRows(SpriteBatch batch, BuildingLifeWell well, GameWorld world,
+                                   float x, float right, float y)
+    {
+        BitmapFont font = GameFonts.body();
+        float width = right - x;
+        y = StatRow(batch, font, x, y, width, "Радиус лечения", String.valueOf(BuildingLifeWell.HEAL_RANGE), UiTheme.VALUE);
+        y = StatRow(batch, font, x, y, width, "Лечение", PerSecond(BuildingLifeWell.HEAL_PER_SECOND), UiTheme.HP_HIGH);
+        if (!well.IsOwned())
+        {
+            return StatRow(batch, font, x, y, width, "Колодец", ActivationLine(false), UiTheme.LABEL);
+        }
+
+        y = StatRow(batch, font, x, y, width, "Союзников рядом",
+                String.valueOf(world.CountAllies(well, BuildingLifeWell.HEAL_RANGE)), UiTheme.VALUE);
+        BattleUnitCommon healed = well.getHealTarget();
+        return StatRow(batch, font, x, y, width, "Лечит", healed == null ? NO_VALUE : ClassName(healed),
+                healed == null ? UiTheme.LABEL : UiTheme.HP_HIGH);
+    }
+
+    // Шахта отдаёт доход ядру владельца (GameWorld.CreditGoldToCore), поэтому строка
+    // называет и текущий запас ядра: игрок смотрит на шахту, чтобы понять, кормит ли
+    // она того, кто её захватил.
+    private float ShowGoldMineRows(SpriteBatch batch, BuildingGoldMine mine, GameWorld world,
+                                   float x, float right, float y)
+    {
+        BitmapFont font = GameFonts.body();
+        float width = right - x;
+        boolean owned = mine.IsOwned();
+        y = StatRow(batch, font, x, y, width, "Доход", IncomeLine(BuildingGoldMine.GOLD_PER_SECOND, owned),
+                owned ? UiTheme.VALUE : UiTheme.LABEL);
+
+        BattleBuildingCommon core = owned ? world.FindOwnCore(mine) : null;
+        return StatRow(batch, font, x, y, width, "Золото ядра",
+                core == null ? NO_VALUE : String.valueOf(((BuildingCore) core).getGold()),
+                core == null ? UiTheme.LABEL : UiTheme.VALUE);
+    }
+
+    // Лагерь варваров не захватывается и не производит — его смысл в угрозе: выстоявший
+    // лагерь становится ядром фракции варваров. Карточка отвечает на вопрос «сколько
+    // времени у игрока на штурм».
+    private float ShowCampInfo(SpriteBatch batch, BuildingBarbarianCamp camp, float x, float right)
+    {
+        float width = right - x;
+        float y = DrawHeader(batch, camp, x, right, width);
+        y = DrawHealthRow(batch, camp, x, width, y);
+
+        UiWidgets.divider(batch, x, y + 8f, width);
+        y -= 14f;
+
+        BitmapFont font = GameFonts.body();
+        float remaining = Math.max(0f, BuildingBarbarianCamp.CAMP_TRANSFORM_TIME - camp.getTransformTimer());
+        y = StatRow(batch, font, x, y, width, "До ядра варваров", TransformLine(remaining),
+                camp.IsTransformReady() ? UiTheme.HP_LOW : UiTheme.LABEL);
+        // У остальных нейтральных зданий здесь «Владелец» и «Защита»: лагерь ни захватить,
+        // ни потерять нельзя — он либо стоит, либо снесён, либо уже стал ядром.
+        y = StatRow(batch, font, x, y, width, "Захват", "недоступен", UiTheme.LABEL);
+        y = StatRow(batch, font, x, y, width, "Разрушение", "возможно", UiTheme.HP_LOW);
+        return y;
+    }
+
+    // Цели в радиусе, ближние первыми — тот же выбор, который здание делает само
+    // (BuildingTower.FindTarget, BuildingBallista.FindTarget). Игрок смотрит на здание,
+    // чтобы понять, прикрывает ли оно что-нибудь, и «0 врагов» отвечает на этот вопрос
+    // не хуже списка.
+    private float ShowTargetsInRadius(SpriteBatch batch, BattleObject origin, GameWorld world,
+                                      float range, float x, float right, float y)
     {
         BitmapFont font = GameFonts.small();
         float width = right - x;
@@ -783,24 +930,24 @@ public class CommandPanel
         UiWidgets.sectionTitle(batch, font, x, titleY, "Цели в радиусе", UiTheme.HP_LOW);
         float rowY = titleY - GameFonts.heightOf(font) - 10f;
 
-        ArrayList<BattleObject> targets = EnemiesInRange(tower, world);
+        ArrayList<BattleObject> targets = EnemiesInRange(origin, world, range);
         if (targets.isEmpty())
         {
             font.setColor(UiTheme.LABEL);
             font.draw(batch, "врагов нет", x + 12f, rowY);
             font.setColor(Color.WHITE);
-            return rowY - TOWER_TARGET_ROW;
+            return rowY - ATTACK_TARGET_ROW;
         }
 
         float bottom = infoRect.y + INSPECTOR_FOOTER;
-        for (int i = 0; i < targets.size() && i < TOWER_TARGET_ROWS; i++)
+        for (int i = 0; i < targets.size() && i < ATTACK_TARGET_ROWS; i++)
         {
             if (rowY - GameFonts.heightOf(font) < bottom)
             {
                 break;
             }
             drawTargetRow(batch, font, targets.get(i), x, right, width, rowY);
-            rowY -= TOWER_TARGET_ROW;
+            rowY -= ATTACK_TARGET_ROW;
         }
         return rowY;
     }
@@ -821,8 +968,8 @@ public class CommandPanel
         font.setColor(Color.WHITE);
     }
 
-    // Живые враги башни в радиусе атаки, отсортированы по расстоянию (ближние первыми).
-    private ArrayList<BattleObject> EnemiesInRange(final BuildingTower tower, GameWorld world)
+    // Живые враги здания в радиусе его атаки, отсортированы по расстоянию (ближние первыми).
+    private ArrayList<BattleObject> EnemiesInRange(final BattleObject origin, GameWorld world, final float range)
     {
         ArrayList<BattleObject> found = new ArrayList<BattleObject>();
         for (PlacedObject object : world.GetUnits())
@@ -833,7 +980,7 @@ public class CommandPanel
             }
 
             BattleObject candidate = (BattleObject) object;
-            if (tower.IsEnemy(candidate) && tower.GetDistance(candidate) <= BuildingTower.ATTACK_RANGE)
+            if (origin.IsEnemy(candidate) && origin.GetDistance(candidate) <= range)
             {
                 found.add(candidate);
             }
@@ -844,7 +991,7 @@ public class CommandPanel
             @Override
             public int compare(BattleObject left, BattleObject right)
             {
-                return Float.compare(tower.GetDistance(left), tower.GetDistance(right));
+                return Float.compare(origin.GetDistance(left), origin.GetDistance(right));
             }
         });
         return found;
@@ -859,6 +1006,13 @@ public class CommandPanel
             return (Math.round(seconds * 10f) / 10f) + " c";
         }
         return (Math.round(seconds / 60f * 10f) / 10f) + " мин";
+    }
+
+    // Темп в игровую секунду: целое значение пишется без дробного нуля — «6.0 /сек»
+    // выглядит заданнее, чем записано в константе.
+    public static String PerSecond(float value)
+    {
+        return (value == Math.floor(value) ? String.valueOf((int) value) : String.valueOf(value)) + " /сек";
     }
 
     // Лучший фитнесс заданного класса юнитов указанной фракции (по живым юнитам).
@@ -1037,6 +1191,47 @@ public class CommandPanel
     public static String GoldLine(int gold, int waveCost)
     {
         return gold + " / " + waveCost;
+    }
+
+    // Владелец нейтрального здания: у необойдённых шахты, колодца и баллисты стоит
+    // служебная фракция Neutral, и называть её именем означало бы показать хозяина там,
+    // где его ещё нет.
+    public static String OwnerLine(BattleObject object)
+    {
+        Fraction owner = object.getFraction();
+        if (owner == null || owner == GameWorld.NEUTRAL_FRACTION)
+        {
+            return NO_OWNER;
+        }
+        return owner.getName();
+    }
+
+    // Остаток неуязвимости после захвата: «нет» отделяет «ещё не захвачено» от
+    // «захвачено, но удары пока проходят мимо».
+    public static String ProtectionLine(float remainingSeconds)
+    {
+        return remainingSeconds > 0f ? Seconds(remainingSeconds) : NO_TEAM;
+    }
+
+    // Доход шахты: нейтральное здание золота не приносит, и «+8 /сек» над ним было бы
+    // обещанием, которое мир не выполняет.
+    public static String IncomeLine(int goldPerSecond, boolean owned)
+    {
+        return owned ? "+" + goldPerSecond + " /сек" : "нет владельца";
+    }
+
+    // Орудие баллисты и лечение колодца просыпаются вместе с владельцем (см.
+    // BuildingBallista.Update, BuildingLifeWell.Update) — «спит» говорит именно об этом.
+    public static String ActivationLine(boolean owned)
+    {
+        return owned ? "работает" : "спит";
+    }
+
+    // Отсчёт превращения лагеря: ноль — ядро варваров появится в ближайший тик, и
+    // «0.0 c» не передаёт наступившую угрозу.
+    public static String TransformLine(float remainingSeconds)
+    {
+        return remainingSeconds > 0f ? Seconds(remainingSeconds) : "превратится сейчас";
     }
 
     // Возвращает название выполняемого действия юнита или «—», если команд нет.

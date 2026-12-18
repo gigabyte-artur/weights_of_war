@@ -59,6 +59,13 @@ public abstract class BuildingCapturableNeutral extends BattleBuildingCommon
         return protectionTimer > 0f;
     }
 
+    // Остаток неуязвимости в игровых секундах — командная панель показывает stopwatch,
+    // а не только факт защиты, иначе «защищено» висит без ответа «сколько ещё».
+    public float getProtectionTimer()
+    {
+        return protectionTimer;
+    }
+
     // Принадлежит ли здание реальной фракции (не нейтральной).
     public boolean IsOwned()
     {

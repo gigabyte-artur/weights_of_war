@@ -2,6 +2,7 @@ package ru.gigabyteartur.weights_of_war;
 
 import com.badlogic.gdx.graphics.Color;
 import org.junit.jupiter.api.Test;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.testutil.TestUnit;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 
@@ -96,6 +97,66 @@ public class CommandPanelTest extends HeadlessGdxTest
     {
         assertEquals("Green", CommandPanel.FactionLabel(UnitOf("Green", Color.FOREST, new Team("Green"))));
         assertEquals("Red", CommandPanel.FactionLabel(UnitOf("Red", Color.RED, null)));
+    }
+
+    // Нейтральное здание выделяется курсором, поэтому карточка обязана называть
+    // владельца словом игрока, а не служебным именем фракции Neutral.
+    @Test
+    public void ownerLineSaysNeutralUntilCaptured()
+    {
+        BuildingGoldMine mine = new BuildingGoldMine(0, 0);
+        mine.setFraction(GameWorld.NEUTRAL_FRACTION);
+        assertEquals("нейтральное", CommandPanel.OwnerLine(mine));
+
+        mine.Capture(new Fraction("Red", Color.RED, null));
+        assertEquals("Red", CommandPanel.OwnerLine(mine));
+    }
+
+    // Остаток неуязвимости после захвата: без секундомера штурмующие юниты, которые
+    // бьют по зданию без результата, выглядят зависшим приказом.
+    @Test
+    public void protectionLineNamesRemainingSeconds()
+    {
+        assertEquals("нет", CommandPanel.ProtectionLine(0f));
+        assertEquals("12.4 c", CommandPanel.ProtectionLine(12.41f));
+        assertEquals("1.5 мин", CommandPanel.ProtectionLine(90f));
+    }
+
+    // Нейтральная шахта золота не приносит (BuildingGoldMine.Update), и строка дохода
+    // не должна обещать «+8 /сек» у здания без хозяина.
+    @Test
+    public void incomeLineDependsOnOwnership()
+    {
+        assertEquals("нет владельца", CommandPanel.IncomeLine(BuildingGoldMine.GOLD_PER_SECOND, false));
+        assertEquals("+8 /сек", CommandPanel.IncomeLine(BuildingGoldMine.GOLD_PER_SECOND, true));
+    }
+
+    // Баллиста и колодец живут только у владельца: «спит» отличает неработающее
+    // здание от работающего с пустой зоной поражения.
+    @Test
+    public void activationLineSaysWhetherTheBuildingWorks()
+    {
+        assertEquals("спит", CommandPanel.ActivationLine(false));
+        assertEquals("работает", CommandPanel.ActivationLine(true));
+    }
+
+    // Лагерь превращается в ядро варваров: «0.0 c» осталось бы и в тот кадр, когда
+    // превращение уже произошло, поэтому у нуля своя подпись.
+    @Test
+    public void transformLineAnnouncesImminentCore()
+    {
+        assertEquals("2.5 мин", CommandPanel.TransformLine(150f));
+        assertEquals("0.0 c", CommandPanel.TransformLine(0.04f));
+        assertEquals("превратится сейчас", CommandPanel.TransformLine(0f));
+    }
+
+    // Темп в игровую секунду: целое значение пишется без дробного нуля, иначе «6.0 /сек»
+    // выглядит заданнее, чем записано в константе.
+    @Test
+    public void perSecondKeepsOnlyMeaningfulDigits()
+    {
+        assertEquals("6 /сек", CommandPanel.PerSecond(6f));
+        assertEquals("2.5 /сек", CommandPanel.PerSecond(2.5f));
     }
 
     // Каждая фракция боевой раскладки берётся из данных мира (TEAM_CORE_SPECS), а не
