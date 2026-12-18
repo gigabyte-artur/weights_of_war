@@ -10,6 +10,7 @@ import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingMedicalTent;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorCommon;
 import ru.gigabyteartur.weights_of_war.commands.CommandThink;
@@ -60,6 +61,9 @@ public class GameWorld {
     // Сколько баллист появляется в мире: столько же, сколько колодцев — оба здания
     // не кормят золотом, но меняют ход боя вокруг своей точки.
     public final static int BALLISTA_COUNT = 3;
+    // Сколько медицинских палаток появляется в мире: столько же, сколько колодцев и баллист,
+    // — ни одно из них не кормит золотом, но каждое меняет ход боя вокруг своей точки.
+    public final static int MEDICAL_TENT_COUNT = 3;
     // Золотая шахта ставится не ближе этого расстояния между центрами к любому зданию,
     // своего цвета или чужого, px.
     public final static int GOLD_MINE_BUILDING_DISTANCE = 500;
@@ -322,13 +326,15 @@ public class GameWorld {
             }
             units.add(tower);
         }
-        // Золотые шахты ставятся последними: зазор в GOLD_MINE_BUILDING_DISTANCE держится
-        // от уже размещённых ядер и башен, а не наоборот. Колодцы и баллисты — после шахт,
-        // поэтому обходят и здания фракций, и поставленные до них нейтральные здания.
+        // Нейтральные здания ставятся после ядер и башен: зазор в GOLD_MINE_BUILDING_DISTANCE
+        // держится от уже размещённых зданий, а не наоборот. Порядок — шахты, колодцы,
+        // баллисты, палатки: каждое обходит и здания фракций, и поставленных до него
+        // нейтральных.
         Random neutralSpotRandom = random != null ? random : new Random();
         PlaceGoldMines(neutralSpotRandom);
         PlaceLifeWells(neutralSpotRandom);
         PlaceBallistas(neutralSpotRandom);
+        PlaceMedicalTents(neutralSpotRandom);
         // Первый лагерь варваров появится позже: интервал бросается от того же зерна.
         campRandom = neutralSpotRandom;
         nextCampSpawnSeconds = RollCampSpawnInterval(campRandom);
@@ -545,6 +551,29 @@ public class GameWorld {
                     center[1] - BuildingBallista.DEFAULT_HEIGHT / 2);
             ballista.setFraction(NEUTRAL_FRACTION);
             units.add(ballista);
+        }
+    }
+
+    // Размещает MEDICAL_TENT_COUNT нейтральных палаток — по тому же правилу зазора,
+    // что шахты, колодцы и баллисты, и после них: палатка обходит ядра, башни, шахты,
+    // колодцы, баллисты и поставленные до неё палатки.
+    private void PlaceMedicalTents(Random random)
+    {
+        for (int i = 0; i < MEDICAL_TENT_COUNT; i++)
+        {
+            int[] center = FindNeutralBuildingCenter(random, BuildingMedicalTent.DEFAULT_WIDTH,
+                    BuildingMedicalTent.DEFAULT_HEIGHT, GOLD_MINE_BUILDING_DISTANCE);
+            if (center == null)
+            {
+                System.out.println("MedicalTent: точка не ближе " + GOLD_MINE_BUILDING_DISTANCE
+                        + " px к зданиям не найдена, палатка " + (i + 1) + " пропущена");
+                return;
+            }
+            BuildingMedicalTent tent = new BuildingMedicalTent(
+                    center[0] - BuildingMedicalTent.DEFAULT_WIDTH / 2,
+                    center[1] - BuildingMedicalTent.DEFAULT_HEIGHT / 2);
+            tent.setFraction(NEUTRAL_FRACTION);
+            units.add(tent);
         }
     }
 
@@ -1662,6 +1691,33 @@ public class GameWorld {
             }
         }
         return count;
+    }
+
+    // Сколько медицинских палаток принадлежит фракции. Нейтральные и чужие не считаются:
+    // бонус регена — польза владельца, а не самого здания.
+    public int CountOwnedMedicalTents(Fraction fraction)
+    {
+        int count = 0;
+        for (PlacedObject object : units)
+        {
+            if (!(object instanceof BuildingMedicalTent))
+            {
+                continue;
+            }
+            BuildingMedicalTent tent = (BuildingMedicalTent) object;
+            if (tent.IsOwned() && tent.getFraction() == fraction)
+            {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // Множитель восстановления здоровья юнитов фракции: каждая её палатка добавляет
+    // REGEN_BONUS_PER_TENT к стандартной регенерации, поэтому итог линейный по числу палаток.
+    public float GetFactionRegenMultiplier(Fraction fraction)
+    {
+        return 1f + BuildingMedicalTent.REGEN_BONUS_PER_TENT * CountOwnedMedicalTents(fraction);
     }
 
     // Возвращает количество живых союзников (юнитов и зданий той же фракции)

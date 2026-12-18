@@ -6,6 +6,7 @@ import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingMedicalTent;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.units.UnitSwordman;
 
@@ -268,6 +269,68 @@ public class GameWorldLayoutTest extends HeadlessGdxTest
             }
         }
         assertEquals(GameWorld.BALLISTA_COUNT, ballistaCount);
+    }
+
+    // Медицинские палатки: MEDICAL_TENT_COUNT штук, все нейтральные, целиком в мире
+    // и не ближе GOLD_MINE_BUILDING_DISTANCE между центрами к ЛЮБОМУ зданию — тому же
+    // правилу, что и шахты с колодцами и баллистами, потому что ставятся той же раскладкой.
+    @Test
+    public void medicalTentsStandNeutralAndClearOfEveryBuilding()
+    {
+        for (int seed = 0; seed < 200; seed++)
+        {
+            GameWorld world = new GameWorld();
+            world.InitTeams(true, new java.util.Random(seed));
+
+            int tentCount = 0;
+            for (PlacedObject object : world.GetUnits())
+            {
+                if (!(object instanceof BuildingMedicalTent))
+                {
+                    continue;
+                }
+                BuildingMedicalTent tent = (BuildingMedicalTent) object;
+                tentCount++;
+                assertEquals(GameWorld.NEUTRAL_FRACTION, tent.getFraction(),
+                        "seed " + seed + ": палатка ставится нейтральной");
+                assertTrue(tent.getX() >= world.getWorldLeft() && tent.getY() >= world.getWorldBottom()
+                                && tent.getX() + tent.getWidth() <= world.getWorldRight()
+                                && tent.getY() + tent.getHeight() <= world.getWorldTop(),
+                        "seed " + seed + ": палатка выходит за границы мира");
+
+                for (PlacedObject other : world.GetUnits())
+                {
+                    if (!(other instanceof BattleBuildingCommon) || other == tent)
+                    {
+                        continue;
+                    }
+                    BattleBuildingCommon building = (BattleBuildingCommon) other;
+                    float centerDistance = CenterDistance(tent, building);
+                    assertTrue(centerDistance >= GameWorld.GOLD_MINE_BUILDING_DISTANCE,
+                            "seed " + seed + ": палатка ближе " + GameWorld.GOLD_MINE_BUILDING_DISTANCE
+                                    + " px к зданию " + building.GetClassName() + " (" + centerDistance + " px)");
+                }
+            }
+            assertEquals(GameWorld.MEDICAL_TENT_COUNT, tentCount, "seed " + seed + ": палаток в мире");
+        }
+    }
+
+    // Прежний мир из четырёх фракций (Init) получает палатки на тех же правах.
+    @Test
+    public void legacyWorldAlsoHasMedicalTents()
+    {
+        GameWorld world = new GameWorld();
+        world.Init();
+
+        int tentCount = 0;
+        for (PlacedObject object : world.GetUnits())
+        {
+            if (object instanceof BuildingMedicalTent)
+            {
+                tentCount++;
+            }
+        }
+        assertEquals(GameWorld.MEDICAL_TENT_COUNT, tentCount);
     }
 
     // Расстояние между центрами зданий: GetDistance считает по левым верхним углам

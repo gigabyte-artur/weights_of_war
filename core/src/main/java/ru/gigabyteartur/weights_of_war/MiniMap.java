@@ -11,6 +11,7 @@ import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingMedicalTent;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.ui.UiTheme;
 import ru.gigabyteartur.weights_of_war.ui.UiWidgets;
@@ -188,6 +189,18 @@ public class MiniMap
             UiTheme.rect(batch, cx - half, cy - half, MINE_SQUARE, MINE_SQUARE,
                     UiTheme.withAlpha(faction, 0.9f, tmpColor));
             UiWidgets.factionDot(batch, cx, cy, MINE_DOT, UiTheme.HP_LOW);
+            return;
+        }
+
+        // Медицинская палатка — тот же квадрат, но с белой точкой: она не бьёт и не лечит
+        // точку, а ускоряет реген всей фракции, и силуэт спорного нейтрального здания
+        // обязана отличать от шахты, колодца и баллисты.
+        if (object instanceof BuildingMedicalTent)
+        {
+            float half = MINE_SQUARE / 2f;
+            UiTheme.rect(batch, cx - half, cy - half, MINE_SQUARE, MINE_SQUARE,
+                    UiTheme.withAlpha(faction, 0.9f, tmpColor));
+            UiWidgets.factionDot(batch, cx, cy, MINE_DOT, UiTheme.TITLE);
             return;
         }
 

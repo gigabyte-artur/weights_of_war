@@ -18,6 +18,7 @@ import ru.gigabyteartur.weights_of_war.buildings.BuildingCapturableNeutral;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingMedicalTent;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.commands.CommandUnit;
 import ru.gigabyteartur.weights_of_war.ui.GameFonts;
@@ -825,6 +826,10 @@ public class CommandPanel
         {
             return ShowLifeWellRows(batch, (BuildingLifeWell) building, world, x, right, y);
         }
+        if (building instanceof BuildingMedicalTent)
+        {
+            return ShowMedicalTentRows(batch, (BuildingMedicalTent) building, world, x, right, y);
+        }
         if (building instanceof BuildingGoldMine)
         {
             return ShowGoldMineRows(batch, (BuildingGoldMine) building, world, x, right, y);
@@ -874,6 +879,31 @@ public class CommandPanel
         BattleUnitCommon healed = well.getHealTarget();
         return StatRow(batch, font, x, y, width, "Лечит", healed == null ? NO_VALUE : ClassName(healed),
                 healed == null ? UiTheme.LABEL : UiTheme.HP_HIGH);
+    }
+
+    // Палатка не лечит точку, а ускоряет реген всей фракции, поэтому карточка показывает
+    // и долю за одну палатку, и сколько палаток держит владелец: «+30%» само по себе
+    // неотличимо от «+30%, но ни одной палатки у тебя нет».
+    private float ShowMedicalTentRows(SpriteBatch batch, BuildingMedicalTent tent, GameWorld world,
+                                      float x, float right, float y)
+    {
+        BitmapFont font = GameFonts.body();
+        float width = right - x;
+        y = StatRow(batch, font, x, y, width, "Бонус за палатку", RegenBonusLine(), UiTheme.HP_HIGH);
+
+        // Нейтральная палатка реген не ускоряет: бонус просыпается вместе с владельцем.
+        if (!tent.IsOwned())
+        {
+            return StatRow(batch, font, x, y, width, "Палатка", ActivationLine(false), UiTheme.LABEL);
+        }
+
+        Fraction owner = tent.getFraction();
+        y = StatRow(batch, font, x, y, width, "Палаток у владельца",
+                String.valueOf(world.CountOwnedMedicalTents(owner)), UiTheme.VALUE);
+        return StatRow(batch, font, x, y, width, "Реген юнитов",
+                PerSecond(BattleUnitCommon.HEALTH_REGEN_PER_SECOND
+                        * world.GetFactionRegenMultiplier(owner)),
+                UiTheme.HP_HIGH);
     }
 
     // Шахта отдаёт доход ядру владельца (GameWorld.CreditGoldToCore), поэтому строка
@@ -1218,6 +1248,13 @@ public class CommandPanel
     public static String IncomeLine(int goldPerSecond, boolean owned)
     {
         return owned ? "+" + goldPerSecond + " /сек" : "нет владельца";
+    }
+
+    // Доля регена за одну палатку: берётся из константы здания, а не из литерала «30»,
+    // иначе ребаланс BuildingMedicalTent.REGEN_BONUS_PER_TENT разойдётся с карточкой.
+    public static String RegenBonusLine()
+    {
+        return "+" + Math.round(BuildingMedicalTent.REGEN_BONUS_PER_TENT * 100) + "%";
     }
 
     // Орудие баллисты и лечение колодца просыпаются вместе с владельцем (см.

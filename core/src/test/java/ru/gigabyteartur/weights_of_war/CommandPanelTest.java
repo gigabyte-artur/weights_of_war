@@ -159,6 +159,15 @@ public class CommandPanelTest extends HeadlessGdxTest
         assertEquals("2.5 /сек", CommandPanel.PerSecond(2.5f));
     }
 
+    // Палатка ускоряет реген на REGEN_BONUS_PER_TENT: карточка обязана называть ту же долю,
+    // что стоит в константе здания, а не отдельный литерал «30», иначе ребаланс палатки
+    // разойдётся с тем, что показывает панель.
+    @Test
+    public void regenBonusLineNamesTheTentShareAsPercent()
+    {
+        assertEquals("+30%", CommandPanel.RegenBonusLine());
+    }
+
     // Каждая фракция боевой раскладки берётся из данных мира (TEAM_CORE_SPECS), а не
     // из выдуманных тестом: имя фракции и имя её команды доходят до панели целиком.
     @Test

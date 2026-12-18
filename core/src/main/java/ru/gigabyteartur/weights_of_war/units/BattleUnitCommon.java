@@ -218,8 +218,11 @@ public abstract class BattleUnitCommon extends BattleObject
             return;
         }
 
-        // Восстановление здоровья (1 единица в секунду).
-        healthRegenRemainder += HEALTH_REGEN_PER_SECOND * Gdx.graphics.getDeltaTime() * world.getGameSpeed();
+        // Восстановление здоровья (1 единица в секунду), ускоренное захваченными
+        // медицинскими палатками фракции — множителем считает GameWorld.
+        healthRegenRemainder += HEALTH_REGEN_PER_SECOND
+                * world.GetFactionRegenMultiplier(getFraction())
+                * Gdx.graphics.getDeltaTime() * world.getGameSpeed();
         int regen = (int) healthRegenRemainder;
         if (regen > 0)
         {
