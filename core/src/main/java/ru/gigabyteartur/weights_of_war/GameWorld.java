@@ -44,8 +44,8 @@ public class GameWorld {
     // (BuildingCore.SPAWN_RADIUS=400px, CENTER_SPAWN_RADIUS=500px), расстояния раскладки
     // (MIN_CORE_DISTANCE, GOLD_MINE_BUILDING_DISTANCE) и число нейтральных зданий — все они
     // абсолютные пиксели, а площадь выросла вчетверо, поэтому ядра и точки спора разрезились.
-    public final static int MAP_WIDTH = 8000;                               // Ширина игрового мира (поле боя), мировые единицы.
-    public final static int MAP_HEIGHT = 8000;                              // Высота игрового мира (поле боя), мировые единицы.
+    public final static int MAP_WIDTH = 4000;                               // Ширина игрового мира (поле боя), мировые единицы.
+    public final static int MAP_HEIGHT = 4000;                              // Высота игрового мира (поле боя), мировые единицы.
     public final static float FOG_UPDATE_INTERVAL = 0.1f;                   // Период обновления тумана войны, сек.
     public final static float NEURO_LOG_INTERVAL = 10f;                     // Период логирования нейросети, сек.
     // Минимальное расстояние между центрами ядер при случайной раскладке, px.
