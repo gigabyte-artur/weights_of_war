@@ -21,6 +21,7 @@ import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import java.io.File;
+import ru.gigabyteartur.weights_of_war.ui.ChronicleOverlay;
 import ru.gigabyteartur.weights_of_war.ui.Effects;
 import ru.gigabyteartur.weights_of_war.ui.GameFonts;
 import ru.gigabyteartur.weights_of_war.ui.UiTheme;
@@ -41,6 +42,8 @@ public class Main extends ApplicationAdapter {
     private SpriteBatch batch;
     private GameWorld world;
     private CommandPanel commandPanel;
+    private ChronicleOverlay chronicleOverlay;
+    private boolean gameOverAnnounced = false;
     private Texture grassTexture;
     private BattleObject selectedUnit;
 
@@ -76,6 +79,10 @@ public class Main extends ApplicationAdapter {
                 GameWorld.COMMAND_PANEL_WIDTH);
         cameraController.centerOn(GameWorld.MAP_WIDTH / 2f, GameWorld.MAP_HEIGHT / 2f);
 
+        // Оверлей летописи строится после камеры: клик по строке ленты центрирует
+        // камеру на событии, и без контроллера он остался бы просто подписью.
+        chronicleOverlay = new ChronicleOverlay(world, cameraController);
+
         // Отдельная экранная камера для UI (панель, кнопки, текст) — не зависит от камеры мира.
         uiCamera = new OrthographicCamera();
         uiCamera.setToOrtho(false, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
@@ -84,6 +91,11 @@ public class Main extends ApplicationAdapter {
             @Override
             public boolean touchDown(int screenX, int screenY, int pointer, int button) {
                 float y = Gdx.graphics.getHeight() - screenY;
+                // Открытое окно летописи забирает клик себе только внутри своей
+                // плашки: мимо неё игра продолжает слушать выбор отряда и приказы.
+                if (chronicleOverlay.HandleClick(screenX, y)) {
+                    return true;
+                }
                 if (commandPanel.GetExitBounds().contains(screenX, y)) {
                     pressButton(commandPanel.GetExitBounds());
                     Gdx.app.exit();
@@ -92,6 +104,11 @@ public class Main extends ApplicationAdapter {
                 if (commandPanel.GetDebugBounds().contains(screenX, y)) {
                     pressButton(commandPanel.GetDebugBounds());
                     toggleDebugMode();
+                    return true;
+                }
+                if (commandPanel.GetChronicleBounds().contains(screenX, y)) {
+                    pressButton(commandPanel.GetChronicleBounds());
+                    chronicleOverlay.Toggle();
                     return true;
                 }
                 // Клик по командной панели — не область боя.
@@ -125,6 +142,11 @@ public class Main extends ApplicationAdapter {
             @Override
             public boolean keyDown(int keycode) {
                 if (keycode == Input.Keys.ESCAPE) {
+                    // Открытая лента съедает Esc: первое нажатие закрывает окно,
+                    // и только следующее выходит из игры.
+                    if (chronicleOverlay.HandleKey(keycode)) {
+                        return true;
+                    }
                     Gdx.app.exit();
                     return true;
                 }
@@ -183,6 +205,11 @@ public class Main extends ApplicationAdapter {
         world.Update();
         cameraController.update(delta);
         Effects.update(delta);
+        chronicleOverlay.Update(delta);
+        if (world.IsGameOver() && !gameOverAnnounced) {
+            gameOverAnnounced = true;
+            chronicleOverlay.OnGameOver();
+        }
 
         cameraController.getVisibleWorldRect(minimapVisibleWorld);
 
@@ -202,14 +229,20 @@ public class Main extends ApplicationAdapter {
         // пакет посреди кадра.
         batch.setProjectionMatrix(uiCamera.combined);
         batch.begin();
+        int eventCount = world.GetChronicle().GetEvents().size();
         commandPanel.Show(batch);
         commandPanel.ShowMinimap(batch, world, minimapVisibleWorld, selectedUnit);
-        commandPanel.ShowControls(batch, buttonPressed ? pressedButton : null);
+        commandPanel.ShowControls(batch, buttonPressed ? pressedButton : null, eventCount);
         commandPanel.ShowStandings(batch, world, delta);
         commandPanel.ShowSelection(batch, selectedUnit, world);
         commandPanel.ShowHints(batch);
         drawBattleBeginBanner(batch);
-        drawGameOverBanner(batch);
+        // Баннер итога уступает место ленте: на открытой летописи он читается как
+        // двойной ответ на один вопрос, и без того закрывает последние строки.
+        if (!chronicleOverlay.IsOpen()) {
+            drawGameOverBanner(batch);
+        }
+        chronicleOverlay.Show(batch);
         batch.end();
     }
 

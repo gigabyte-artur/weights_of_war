@@ -1,12 +1,13 @@
 package ru.gigabyteartur.weights_of_war;
 
 import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.math.Rectangle;
 import org.junit.jupiter.api.Test;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.testutil.TestUnit;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Командная панель: кроме строки «Фракция» она показывает и имя команды (Team),
@@ -190,5 +191,32 @@ public class CommandPanelTest extends HeadlessGdxTest
             assertEquals("Фракция: " + spec.name, CommandPanel.FractionLine(unit));
             assertEquals("Команда: " + spec.team.getName(), CommandPanel.TeamLine(unit));
         }
+    }
+
+    // Кнопка летописи считает записи ленты: «Летопись» без числа — слепая кнопка,
+    // по ней не понять, есть ли что читать. Число честно и нулевое: пустая лента
+    // тоже ответ на вопрос «что уже случилось».
+    @Test
+    public void chronicleCaptionCountsChronicleRecords()
+    {
+        assertEquals("Летопись (0)", CommandPanel.ChronicleCaption(0));
+        assertEquals("Летопись (7)", CommandPanel.ChronicleCaption(7));
+    }
+
+    // Новый ряд кнопок не наступает на соседние и не вылезает за панель: ряды
+    // растут вниз, и пересечение прямоугольников — ровно та ошибка вёрстки,
+    // которую иначе видно только глазами.
+    @Test
+    public void chronicleButtonTakesItsOwnRowInsidePanel()
+    {
+        setScreenSize(1280, 720);
+        CommandPanel panel = new CommandPanel();
+        Rectangle chronicle = panel.GetChronicleBounds();
+
+        assertTrue(chronicle.x >= 0f && chronicle.x + chronicle.width <= GameWorld.COMMAND_PANEL_WIDTH,
+                "кнопка внутри командной панели");
+        assertFalse(chronicle.overlaps(panel.GetExitBounds()), "ряд не перекрыл «Выход»");
+        assertFalse(chronicle.overlaps(panel.GetDebugBounds()), "ряд не перекрыл «Отладку»");
+        assertTrue(chronicle.y < panel.GetDebugBounds().y, "второй ряд идёт под первым");
     }
 }

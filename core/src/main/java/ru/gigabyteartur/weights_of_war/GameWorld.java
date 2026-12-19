@@ -15,6 +15,8 @@ import ru.gigabyteartur.weights_of_war.buildings.BuildingMedicalTent;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingOutpost;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorCommon;
+import ru.gigabyteartur.weights_of_war.chronicle.BattleChronicle;
+import ru.gigabyteartur.weights_of_war.chronicle.ChronicleWriter;
 import ru.gigabyteartur.weights_of_war.commands.CommandThink;
 import ru.gigabyteartur.weights_of_war.neuro_net.NeuroNet;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
@@ -44,8 +46,8 @@ public class GameWorld {
     // (BuildingCore.SPAWN_RADIUS=400px, CENTER_SPAWN_RADIUS=500px), расстояния раскладки
     // (MIN_CORE_DISTANCE, GOLD_MINE_BUILDING_DISTANCE) и число нейтральных зданий — все они
     // абсолютные пиксели, а площадь выросла вчетверо, поэтому ядра и точки спора разрезились.
-    public final static int MAP_WIDTH = 4000;                               // Ширина игрового мира (поле боя), мировые единицы.
-    public final static int MAP_HEIGHT = 4000;                              // Высота игрового мира (поле боя), мировые единицы.
+    public final static int MAP_WIDTH = 8000;                               // Ширина игрового мира (поле боя), мировые единицы.
+    public final static int MAP_HEIGHT = 8000;                              // Высота игрового мира (поле боя), мировые единицы.
     public final static float FOG_UPDATE_INTERVAL = 0.1f;                   // Период обновления тумана войны, сек.
     public final static float NEURO_LOG_INTERVAL = 10f;                     // Период логирования нейросети, сек.
     // Минимальное расстояние между центрами ядер при случайной раскладке, px.
@@ -147,6 +149,9 @@ public class GameWorld {
     private Random campRandom = new Random();                               // Источник случайности для лагерей.
     private HashMap<Fraction, Integer> waveCosts = new HashMap<Fraction, Integer>();  // Цена волны фракции на текущий тик.
     private boolean waveCostsValid = false;                                 // false — снимок численностей устарел и пересчитается на запросе.
+    private final BattleChronicle chronicle = new BattleChronicle();        // Летопись этой партии.
+    private float gameTimeSeconds = 0f;                                     // Игровое время боя, сек (часы летописи).
+    private int gameNumber = 1;                                             // Номер партии: отличает файлы летописи в батче.
 
     public GameWorld()
     {
@@ -156,6 +161,26 @@ public class GameWorld {
     public float getGameSpeed()
     {
         return gameSpeed;
+    }
+
+    // Летопись партии: лента событий боя для панели, оверлея и выгрузки на диск.
+    public BattleChronicle GetChronicle()
+    {
+        return chronicle;
+    }
+
+    // Игровое время боя в секундах — по нему датированы события летописи. Это не
+    // часы машины: при скорости 60 один кадр стоит одна игровая секунда.
+    public float GetGameSeconds()
+    {
+        return gameTimeSeconds;
+    }
+
+    // Задаёт номер партии для имени файла летописи (в батче гонки кончаются в пределах
+    // одной секунды, и без номера файл последней партии затирал бы предыдущую).
+    public void SetGameNumber(int gameNumber)
+    {
+        this.gameNumber = gameNumber;
     }
 
     public void setGameSpeed(float gameSpeed)
@@ -706,8 +731,11 @@ public class GameWorld {
             PlacedObject object = units.get(i);
             if (object instanceof BuildingBarbarianCamp && ((BuildingBarbarianCamp) object).IsTransformReady())
             {
+                BuildingBarbarianCamp camp = (BuildingBarbarianCamp) object;
+                BuildingCore core = TransformCampToCore(camp);
                 units.remove(i);
-                units.add(TransformCampToCore((BuildingBarbarianCamp) object));
+                units.add(core);
+                chronicle.CampBecameCore(camp, core, gameTimeSeconds);
                 System.out.println("Camp: barbarian camp survived "
                         + BuildingBarbarianCamp.CAMP_TRANSFORM_TIME + " game seconds and became a core.");
             }
@@ -742,6 +770,7 @@ public class GameWorld {
                 center[1] - BuildingBarbarianCamp.DEFAULT_HEIGHT / 2);
         camp.setFraction(NEUTRAL_FRACTION);
         units.add(camp);
+        chronicle.CampSpawned(camp, gameTimeSeconds);
         System.out.println("Camp: added barbarian camp at (" + center[0] + ", " + center[1] + ").");
     }
 
@@ -1115,6 +1144,11 @@ public class GameWorld {
         // Превращения лагерей и спавн новых — отдельным проходом, вне цикла обновления.
         UpdateBarbarianCamps();
 
+        // Летопись пишется после всех изменений тика: переходы вида «здание перешло и
+        // восстановило прочность» живут между снимками, а не внутри кадра, и скан в
+        // середине цикла увидел бы разрушение там, где бойцы сменили флаг.
+        gameTimeSeconds += Gdx.graphics.getDeltaTime() * gameSpeed;
+        chronicle.Scan(units, gameTimeSeconds);
 
         // Застой списывается раз в поколение — у мира, который владеет временем, а не у
         // каждого ядра. Раньше CheckUnitsStagnation звался из ProduceUnits всех четырёх
@@ -1126,6 +1160,7 @@ public class GameWorld {
             gameOver = true;
             winnerFraction = FindWinnerFraction();
             System.out.println("Game over.");
+            FinishChronicle();
         }
         // Завершение игры по лимиту поколений (для headless-прогонов).
         else if (maxGenerations > 0 && IsGenerationLimitReached())
@@ -1133,7 +1168,17 @@ public class GameWorld {
             gameOver = true;
             winnerFraction = FindWinnerByFitness();
             System.out.println("Game over (generation limit " + maxGenerations + " reached).");
+            FinishChronicle();
         }
+    }
+
+    // Заканчивает летопись и выгружает её на диск. Между кончиной последнего ядра и
+    // выгрузкой проходит не больше тика: ниже по стеку мир уже не обновляется, и
+    // второго шанса записать итог не будет.
+    private void FinishChronicle()
+    {
+        chronicle.Close(winnerFraction, gameTimeSeconds);
+        ChronicleWriter.Write(chronicle, gameNumber);
     }
 
     // Находит ближайшего живого врага (объекта другой фракции), видимого фракции юнита

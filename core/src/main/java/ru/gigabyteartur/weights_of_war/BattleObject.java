@@ -24,6 +24,8 @@ public abstract class BattleObject extends PlacedObject
     private float flash = 0f;                             // Остаток вспышки события (см. setHealth).
     private boolean flashIsHeal;                          // True — лечение, false — урон.
     private boolean pendingEvent = false;                 // Событие ещё не показано в мире (см. DrawSprite).
+    private Fraction lastAttackerFraction;                // Чей это был удар (см. RecordAttacker).
+    private String lastAttackerClass;                     // Класс атакующего — «Лучник», «Баллиста».
 
     // Переиспользуемые цвета: отрисовка идёт по сотням объектов за кадр, и каждый
     // new Color() в цикле — это мусор, который плодит паузы сборки.
@@ -67,6 +69,24 @@ public abstract class BattleObject extends PlacedObject
     public void setInitialHealth(int health)
     {
         this.health = health;
+    }
+
+    // Запоминает, кто нанёс удар. Летопись читает эту отметку в том же тике, где
+    // объект умер: скан видит только итог здоровья и сам по себе не знает виновника.
+    public void RecordAttacker(Fraction attackerFraction, String attackerClass)
+    {
+        lastAttackerFraction = attackerFraction;
+        lastAttackerClass = attackerClass;
+    }
+
+    public Fraction GetLastAttackerFraction()
+    {
+        return lastAttackerFraction;
+    }
+
+    public String GetLastAttackerClass()
+    {
+        return lastAttackerClass;
     }
 
     public int getMaxHealth()

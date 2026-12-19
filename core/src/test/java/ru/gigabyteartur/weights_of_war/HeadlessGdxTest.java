@@ -10,6 +10,9 @@ import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import org.junit.jupiter.api.BeforeAll;
 
+import ru.gigabyteartur.weights_of_war.chronicle.ChronicleWriter;
+
+import java.io.File;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -38,6 +41,10 @@ public abstract class HeadlessGdxTest
         HeadlessApplicationConfiguration config = new HeadlessApplicationConfiguration();
         new HeadlessApplication(new ApplicationAdapter() {}, config);
 
+        // Настоящий MockGraphics запоминается именно здесь: классы, идущие позже,
+        // ставят свои заглушки, и поймать оригинал после них было бы уже нельзя.
+        realGraphics = Gdx.graphics;
+
         Gdx.gl = noOpGL20();
         Gdx.gl20 = Gdx.gl;
 
@@ -56,18 +63,83 @@ public abstract class HeadlessGdxTest
         TextureCache.PutTexture("shieldman.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("priest.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("scout.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
+
+        HideChroniclesOutsideUserDirectory();
+    }
+
+    private static File chroniclesStubDir;
+
+    // Тесты доходят до конца партии (конец игры выгружает летопись на диск), и почти
+    // ни один из них про ChronicleWriter не знает. Без подмены каждая такая партия
+    // оставляла бы файл в домашнем каталоге пользователя, где его создаёт только игра.
+    private static void HideChroniclesOutsideUserDirectory()
+    {
+        chroniclesStubDir = new File(System.getProperty("java.io.tmpdir"),
+                "wow-test-chronicles-" + System.nanoTime());
+        chroniclesStubDir.mkdirs();
+        SetChronicleDirectory(chroniclesStubDir.getAbsolutePath());
+        final File leftovers = chroniclesStubDir;
+        Runtime.getRuntime().addShutdownHook(new Thread(new Runnable()
+        {
+            @Override
+            public void run()
+            {
+                DeleteRecursively(leftovers);
+                leftovers.delete();
+            }
+        }));
+    }
+
+    // Куда летопись пишет процесс тестов — туда же возвращают управление классы,
+    // которые временно уводят её в свой каталог.
+    public static String GetChroniclesDirForTests()
+    {
+        return chroniclesStubDir.getAbsolutePath();
+    }
+
+    // Путь к каталогу летописи задаёт package-private хук ChronicleWriter: доступ к нему
+    // через рефлексию, чтобы тестовая обвязка не превращалась в часть боевого API.
+    public static void SetChronicleDirectory(String path)
+    {
+        try
+        {
+            Method method = ChronicleWriter.class.getDeclaredMethod("SetDirectoryForTests", String.class);
+            method.setAccessible(true);
+            method.invoke(null, path);
+        }
+        catch (Exception e)
+        {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private static void DeleteRecursively(File file)
+    {
+        File[] children = file.listFiles();
+        if (children != null)
+        {
+            for (File child : children)
+            {
+                DeleteRecursively(child);
+            }
+        }
     }
 
     private static Graphics realGraphics;
+    private static Graphics sizeStub;
     private static int screenWidth;
     private static int screenHeight;
-    private static boolean screenSizeOverridden = false;
 
     // Задаёт «размер окна», который видят Gdx.graphics.getWidth()/getHeight().
     // Headless-бэкенд всегда отвечает 0x0 (MockGraphics), а camera.unproject берёт оттуда
-    // высоту окна для Y-инверсии и для перевода пикселей в NDC — без этой подмены
+    // высоту окна для Y-инверсии и для перевода пикселей в мир — без этой подмены
     // проверять соответствие «экран <-> мир» в тестах бессмысленно.
     // setScreenSize(0, 0) возвращает исходное поведение headless.
+    //
+    // Заглушка ставится при каждом вызове, а не один раз на процесс: часть классов
+    // подменяет Gdx.graphics своей заглушкой (часы, дельта-тайм), и однократная
+    // установка отдавала им экран назад — следующий класс получал 0x0 вместо своего
+    // размера, и вёрстка окна разбирались уже не те, что проверялись.
     public static void setScreenSize(int width, int height)
     {
         screenWidth = width;
@@ -76,39 +148,38 @@ public abstract class HeadlessGdxTest
         {
             realGraphics = Gdx.graphics;
         }
-        if (screenSizeOverridden)
+        if (sizeStub == null)
         {
-            return;
-        }
-        final Graphics delegate = realGraphics;
-        Gdx.graphics = (Graphics) Proxy.newProxyInstance(
-            Graphics.class.getClassLoader(),
-            new Class<?>[] { Graphics.class },
-            new InvocationHandler()
-            {
-                @Override
-                public Object invoke(Object proxy, Method method, Object[] args) throws Throwable
+            final Graphics delegate = realGraphics;
+            sizeStub = (Graphics) Proxy.newProxyInstance(
+                Graphics.class.getClassLoader(),
+                new Class<?>[] { Graphics.class },
+                new InvocationHandler()
                 {
-                    String name = method.getName();
-                    if ("getWidth".equals(name) || "getBackBufferWidth".equals(name))
+                    @Override
+                    public Object invoke(Object proxy, Method method, Object[] args) throws Throwable
                     {
-                        return screenWidth;
+                        String name = method.getName();
+                        if ("getWidth".equals(name) || "getBackBufferWidth".equals(name))
+                        {
+                            return screenWidth;
+                        }
+                        if ("getHeight".equals(name) || "getBackBufferHeight".equals(name))
+                        {
+                            return screenHeight;
+                        }
+                        try
+                        {
+                            return method.invoke(delegate, args);
+                        }
+                        catch (InvocationTargetException e)
+                        {
+                            throw e.getCause();
+                        }
                     }
-                    if ("getHeight".equals(name) || "getBackBufferHeight".equals(name))
-                    {
-                        return screenHeight;
-                    }
-                    try
-                    {
-                        return method.invoke(delegate, args);
-                    }
-                    catch (InvocationTargetException e)
-                    {
-                        throw e.getCause();
-                    }
-                }
-            });
-        screenSizeOverridden = true;
+                });
+        }
+        Gdx.graphics = sizeStub;
     }
 
     // Возвращает GL20-заглушку, все методы которой возвращают значение по умолчанию.

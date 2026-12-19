@@ -94,6 +94,9 @@ public class CommandAttackTarget extends CommandUnit
                         && BattleUnitCommon.IsCriticallyWounded(target);
 
                 int newHealth = Math.max(0, target.getHealth() - damageToApply);
+                // Отметка кладётся до записи здоровья: летопись читает её в том же тике,
+                // где цель оказалась мёртвой, и должна застать именно этот удар.
+                target.RecordAttacker(unit.getFraction(), unit.GetClassName());
                 target.setHealth(newHealth);
 
                 // Разовые награды за уничтожение цели. Золото начисляется ядру

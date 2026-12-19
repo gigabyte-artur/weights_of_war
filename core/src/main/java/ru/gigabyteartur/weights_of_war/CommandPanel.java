@@ -78,7 +78,7 @@ public class CommandPanel
     private final static String[] HINTS = {
         "WASD, края, колесо — камера",
         "ЛКМ — выбрать, ПКМ — приказ",
-        "F1 — отладка, Esc — выход"
+        "F1 — отладка, Esc — закрыть/выйти"
     };
 
     // Классы юнитов, по которым ядро хранит чемпионов. Порядок строк таблицы
@@ -96,6 +96,7 @@ public class CommandPanel
     private final ArrayList<Standing> standings = new ArrayList<Standing>();  // Сводка по фракциям.
     private final Rectangle exitBounds = new Rectangle();
     private final Rectangle debugBounds = new Rectangle();
+    private final Rectangle chronicleBounds = new Rectangle();
     private final Rectangle buttonsRect = new Rectangle();
     private final Rectangle standingsRect = new Rectangle();
     private final Rectangle infoRect = new Rectangle();
@@ -133,8 +134,17 @@ public class CommandPanel
         return new Rectangle(debugBounds.x, debugBounds.y, debugBounds.width, debugBounds.height);
     }
 
-    // Кнопки встают в один ряд под мини-картой: два столбца вместо двух этажей
-    // освобождают место под сводку и карточку выбранного объекта.
+    // Прямоугольник кнопки «Летопись» — вызывает ленту событий поверх боя.
+    public Rectangle GetChronicleBounds()
+    {
+        layoutButtons();
+        return new Rectangle(chronicleBounds.x, chronicleBounds.y, chronicleBounds.width, chronicleBounds.height);
+    }
+
+    // Кнопки встают под мини-карту в два ряда: первый — выход и отладка, второй —
+    // летопись на всю ширину. Два этажа вместо трёх столбцов потому, что подпись
+    // «Летопись (128)» в столбец шириной с кнопку «Выход» не влезает, а многоточие
+    // в счётчике событий читается как обрезанный баг.
     private void layoutButtons()
     {
         float y = GetBelowMinimapTop() - SECTION_GAP - BUTTON_HEIGHT;
@@ -143,7 +153,11 @@ public class CommandPanel
 
         exitBounds.set(PADDING, y, exitWidth, BUTTON_HEIGHT);
         debugBounds.set(PADDING + exitWidth + BUTTONS_GAP, y, width - exitWidth, BUTTON_HEIGHT);
-        buttonsRect.set(PADDING, y, GameWorld.COMMAND_PANEL_WIDTH - PADDING * 2f, BUTTON_HEIGHT);
+
+        float secondRow = y - BUTTONS_GAP - BUTTON_HEIGHT;
+        chronicleBounds.set(PADDING, secondRow, width + BUTTONS_GAP, BUTTON_HEIGHT);
+        buttonsRect.set(PADDING, secondRow, GameWorld.COMMAND_PANEL_WIDTH - PADDING * 2f,
+                BUTTON_HEIGHT * 2f + BUTTONS_GAP);
     }
 
     private void layoutStandings()
@@ -222,7 +236,8 @@ public class CommandPanel
 
     // Кнопки панели. pressedBounds — прямоугольник кнопки под нажатой левой кнопкой
     // мыши (null, если нигде): нажатие видно в тот же кадр, а не только по результату.
-    public void ShowControls(SpriteBatch batch, Rectangle pressedBounds)
+    // eventCount — длина летописи: кнопка показывает, есть ли что читать.
+    public void ShowControls(SpriteBatch batch, Rectangle pressedBounds, int eventCount)
     {
         layoutButtons();
         float mouseX = Gdx.input.getX();
@@ -233,6 +248,16 @@ public class CommandPanel
         UiWidgets.button(batch, GameFonts.body(), debugBounds, DebugCaption(), mouseX, mouseY,
                 pressedBounds != null && pressedBounds.overlaps(debugBounds),
                 GameWorld.getDebugMode() ? UiTheme.HP_HIGH : UiTheme.LABEL);
+        UiWidgets.button(batch, GameFonts.body(), chronicleBounds, ChronicleCaption(eventCount), mouseX, mouseY,
+                pressedBounds != null && pressedBounds.overlaps(chronicleBounds), UiTheme.STEEL);
+    }
+
+    // Подпись кнопки летописи: число записей прямо в названии, потому что «есть ли
+    // что читать» игрок спрашивает ещё до клика. Нуль показывается честно — пустая
+    // лента в первые секунды боя тоже ответ.
+    public static String ChronicleCaption(int eventCount)
+    {
+        return "Летопись (" + eventCount + ")";
     }
 
     // Подпись кнопки отладки: состояние написано прямо на кнопке, потому что по

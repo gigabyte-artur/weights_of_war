@@ -116,6 +116,9 @@ public class HeadlessGame extends ApplicationAdapter
         world.InitTeams();
         world.setGameSpeed(HEADLESS_GAME_SPEED);
         world.setMaxGenerations(MAX_GENERATIONS);
+        // Номер партии попадает в имя файла летописи: без него батч из десяти игр
+        // выгрузил бы десять файлов «game-1» и разбирать бой пришлось бы по времени модификации.
+        world.SetGameNumber(gamesFinished + 1);
     }
 
     // Завершает текущую игру: сохраняет лучшие сети и печатает результат.

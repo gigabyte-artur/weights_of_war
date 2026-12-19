@@ -254,6 +254,56 @@ public final class UiTheme
         return put(key, pixmap, TextureFilter.Linear);
     }
 
+    // Крестик закрытия окна: две диагональные риски. Маской, а не глифом «×» — в
+    // набор шрифта входит только ASCII (DEFAULT_CHARS) плюс кириллица, и без своего
+    // знака кнопка остаётся пустым квадратом, в который игрок тыкается вслепую.
+    public static Texture closeMark(int size)
+    {
+        size = Math.max(8, size);
+        String key = "close:" + size;
+        Texture cached = textures.get(key);
+        if (cached != null)
+        {
+            return cached;
+        }
+
+        Pixmap pixmap = new Pixmap(size, size, Pixmap.Format.RGBA8888);
+        clearTransparent(pixmap);
+        float center = (size - 1) / 2f;
+        float arm = center - 1.5f;
+        float thickness = Math.max(1.5f, size / 8f);
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float px = x - center;
+                float py = y - center;
+                float sd = Math.min(DistanceToSegment(px, py, -arm, -arm, arm, arm),
+                        DistanceToSegment(px, py, -arm, arm, arm, -arm)) - thickness / 2f;
+                int alpha = coverage(sd);
+                if (alpha > 0)
+                {
+                    pixmap.drawPixel(x, y, rgba(255, 255, 255, alpha));
+                }
+            }
+        }
+
+        return put(key, pixmap, TextureFilter.Linear);
+    }
+
+    // Расстояние от точки до отрезка: та же signed-distance схема, что у круга и
+    // кольца, поэтому кромка крестика сглажена, а не «лесенкой».
+    private static float DistanceToSegment(float x, float y, float ax, float ay, float bx, float by)
+    {
+        float dx = bx - ax;
+        float dy = by - ay;
+        float length2 = dx * dx + dy * dy;
+        float t = length2 == 0f ? 0f : Math.max(0f, Math.min(1f, ((x - ax) * dx + (y - ay) * dy) / length2));
+        float ox = ax + t * dx - x;
+        float oy = ay + t * dy - y;
+        return (float) Math.sqrt(ox * ox + oy * oy);
+    }
+
     // Горизонтальный градиент «плотный -> прозрачный»: тень у правого края панели.
     public static Texture edgeShadow(int width)
     {

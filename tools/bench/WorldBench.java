@@ -93,8 +93,13 @@ public class WorldBench
         Gdx.gl = gl();
         Gdx.gl20 = Gdx.gl;
 
-        for (String texture : new String[]{"core.png", "tower.png", "goldmine.png", "swordman.png", "archer.png",
-                                           "shieldman.png", "priest.png", "scout.png"})
+        // Список обязан покрывать каждое здание и юнит, которых стенд касается при Init():
+        // Gdx.files в нём не поднят, и не поставленная сюда текстура даёт NullPointerException
+        // в TextureCache.GetTexture.
+        for (String texture : new String[]{"core.png", "tower.png", "goldmine.png", "lifewell.png",
+                                           "ballista.png", "medicaltent.png", "outpost.png",
+                                           "engineersworkshop.png", "barbarian_camp.png",
+                                           "swordman.png", "archer.png", "shieldman.png", "priest.png", "scout.png"})
         {
             TextureCache.PutTexture(texture, new Texture(1, 1, Pixmap.Format.RGBA8888));
         }
