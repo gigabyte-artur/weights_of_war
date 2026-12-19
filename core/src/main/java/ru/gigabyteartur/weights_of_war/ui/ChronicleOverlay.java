@@ -33,6 +33,7 @@ public class ChronicleOverlay
     private final static float HEADER_HEIGHT = 46f;      // Шапка окна над списком, px.
     private final static float FOOTER_HEIGHT = 26f;      // Служебная строка под списком, px.
     private final static float TIME_COLUMN = 58f;        // Ширина колонки времени, px.
+    private final static float ROW_GAP = 6f;             // Зазор между временем и значком фракции, px.
     private final static float SIDE_PADDING = 14f;       // Поле окна по горизонтали, px.
 
     private final GameWorld world;
@@ -286,9 +287,10 @@ public class ChronicleOverlay
         {
             ChronicleEvent event = events.get(events.size() - 1 - row);
             float textTop = rowTop - row * ROW_HEIGHT - (ROW_HEIGHT - GameFonts.heightOf(font)) / 2f;
+            float rowLeft = left + TIME_COLUMN + ROW_GAP;
             drawTime(batch, font, event, left, textTop);
-            drawRowText(batch, font, event, left + TIME_COLUMN, textTop,
-                    listBounds.x + listBounds.width - left - TIME_COLUMN - 12f, 1f);
+            drawRowText(batch, font, event, rowLeft, textTop,
+                    listBounds.x + listBounds.width - rowLeft - 12f, 1f);
         }
 
         if (events.size() > shown)
