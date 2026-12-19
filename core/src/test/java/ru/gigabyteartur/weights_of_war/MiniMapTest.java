@@ -113,8 +113,8 @@ public class MiniMapTest extends HeadlessGdxTest
 
         assertEquals(10f + 1900f / GameWorld.MAP_WIDTH * 250f, out.x, 0.01f);
         assertEquals(20f + 1900f / GameWorld.MAP_HEIGHT * 250f, out.y, 0.01f);
-        assertEquals(12.5f, out.width, 0.01f);
-        assertEquals(12.5f, out.height, 0.01f);
+        assertEquals(200f / GameWorld.MAP_WIDTH * 250f, out.width, 0.01f);
+        assertEquals(200f / GameWorld.MAP_HEIGHT * 250f, out.height, 0.01f);
     }
 
     @Test

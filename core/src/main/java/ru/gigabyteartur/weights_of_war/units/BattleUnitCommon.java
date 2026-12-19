@@ -34,7 +34,10 @@ public abstract class BattleUnitCommon extends BattleObject
     public final static int CAPTURE_FIT_BONUS = 100;           // Разовый бонус фитнесса за захват золотой шахты.
     public final static float STUCK_FIT_PER_SECOND = 2f;       // Штраф фитнесса за каждую секунду застревания.
     public final static float DECISION_INTERVAL_SEC = 0.25f;   // Минимальный интервал между решениями юнита, игровых секунд.
-    public final static int SENSOR_COUNT = 30;                 // Число входов сети: размер базового набора сенсоров.
+    // Число входов сети обычного юнита: базовый набор плюс блок назначения зданий.
+    // Считается от наборов сенсоров, а не литералом: литерал молча обрезал бы новые входы.
+    public final static int SENSOR_COUNT = CommandThink.CreateBaseSensors().size()
+            + CommandThink.BUILDING_TYPE_SENSOR_COUNT;
 
     // Число нейронов слоя памяти: он видит сенсоры текущего кадра и выход
     // прошлого решения, то есть даёт сети состояние между вызовами.
@@ -387,10 +390,22 @@ public abstract class BattleUnitCommon extends BattleObject
         return new CommandMove(targetX, targetY);
     }
 
-    // Создаёт базовый набор сенсоров юнита (22 сенсора). Подклассы могут переопределять и добавлять свои.
+    // Полный набор сенсоров юнита: базовый, затем свои сенсоры его класса, затем блок
+    // назначения здания цели. Порядок — контракт совместимости: сохранённая сеть читает
+    // входы по индексу, поэтому новые сенсоры добавляются только в конец.
     public ArrayList<SensorCommon> CreateSensors()
     {
-        return CommandThink.CreateBaseSensors();
+        ArrayList<SensorCommon> sensors = CommandThink.CreateBaseSensors();
+        sensors.addAll(CreateOwnSensors());
+        sensors.addAll(CommandThink.CreateBuildingTypeSensors());
+        return sensors;
+    }
+
+    // Сенсоры конкретного класса юнита, вставляются между базовым набором и блоком
+    // назначения зданий, чтобы блок не сдвигал выученные индексы старых сохранений.
+    protected ArrayList<SensorCommon> CreateOwnSensors()
+    {
+        return new ArrayList<SensorCommon>();
     }
 
     // Шаг перемещения юнита к цели с учётом занятых областей и boids-коррекции направления.

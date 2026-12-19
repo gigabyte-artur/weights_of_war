@@ -153,12 +153,13 @@ public class UnitPriest extends BattleUnitCommon
         }
     }
 
-    // Сенсоры жреца: базовый набор (BattleUnitCommon.SENSOR_COUNT) + 4 направления к раненым
-    // союзникам + процент маны.
+    // Свои сенсоры жреца: 4 направления к раненым союзникам + процент маны. Входят в сеть
+    // сразу за базовым набором и перед блоком назначения зданий, поэтому сохранённые сети
+    // жреца читают их на прежних местах.
     @Override
-    public ArrayList<SensorCommon> CreateSensors()
+    protected ArrayList<SensorCommon> CreateOwnSensors()
     {
-        ArrayList<SensorCommon> sensors = super.CreateSensors();
+        ArrayList<SensorCommon> sensors = new ArrayList<SensorCommon>();
         sensors.add(new SensorWoundedAllyUp());
         sensors.add(new SensorWoundedAllyRight());
         sensors.add(new SensorWoundedAllyDown());
@@ -170,8 +171,8 @@ public class UnitPriest extends BattleUnitCommon
     // Сколько своих сенсоров жрец добавляет к базовому набору.
     public final static int OWN_SENSOR_COUNT = 5;
 
-    // Формирует нейросеть жреца: вход = базовые сенсоры + свои, 2 скрытых слоя по 20,
-    // выход — общий реестр команд сети (CommandThink.COMMAND_COUNT).
+    // Формирует нейросеть жреца: вход = базовые сенсоры + свои + блок назначения зданий,
+    // 2 скрытых слоя по 20, выход — общий реестр команд сети (CommandThink.COMMAND_COUNT).
     // Размер входа считается от набора сенсоров, а не литералом: при добавлении базового
     // сенсора литерал молча обрезал бы последние сенсоры жреца.
     public static NeuroNet CreateNeuroNetPriest()

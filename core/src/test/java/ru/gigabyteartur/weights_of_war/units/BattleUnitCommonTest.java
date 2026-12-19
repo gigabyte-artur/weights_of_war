@@ -25,8 +25,11 @@ public class BattleUnitCommonTest
         // Вход сети обязан совпадать с числом базовых сенсоров: иначе часть сенсоров
         // молча не доходит до сети (CommandThink читает min(sensors, входной слой)).
         assertEquals(BattleUnitCommon.SENSOR_COUNT, layers.get(0).GetSize());
-        assertEquals(CommandThink.CreateBaseSensors().size(), layers.get(0).GetSize());
-        // Новые сенсоры добавляются только в конец базового набора: входы сети привязаны
+        // Вход сети обязан совпадать с полным набором сенсоров юнита (база + свои + блок
+        // зданий): иначе часть сенсоров молча не доходит до сети (CommandThink читает
+        // min(sensors, входной слой)).
+        assertEquals(new TestUnit(0, 0).CreateSensors().size(), layers.get(0).GetSize());
+        // Новые сенсоры добавляются только в конец своего блока: входы сети привязаны
         // к сенсорам по индексу, вставка в середину рассогласует их со старыми сохранениями.
         assertEquals("Цель в радиусе атаки",
                 CommandThink.CreateBaseSensors().get(CommandThink.CreateBaseSensors().size() - 1).GetName());

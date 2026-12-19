@@ -33,6 +33,15 @@ import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetDirectionX;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetDirectionY;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetDistance;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetInRange;
+import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetBallista;
+import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetBarbarianCamp;
+import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetCore;
+import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetEngineersWorkshop;
+import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetGoldMine;
+import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetLifeWell;
+import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetMedicalTent;
+import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetOutpost;
+import ru.gigabyteartur.weights_of_war.Sensors.SensorTargetTower;
 import ru.gigabyteartur.weights_of_war.neuro_net.Layer;
 import ru.gigabyteartur.weights_of_war.neuro_net.NeuroNet;
 import ru.gigabyteartur.weights_of_war.neuro_net.Neuron;
@@ -57,6 +66,9 @@ public class CommandThink extends CommandUnit
     // и случайного шага, поэтому слой растёт вместе с реестром, а недоступные команде типы
     // юнитов отсекаются GetBlockedIndices.
     public final static int COMMAND_COUNT = 12;
+
+    // Число входов сети = базовый набор плюс блок «назначение здания цели» ниже.
+    public final static int BUILDING_TYPE_SENSOR_COUNT = CreateBuildingTypeSensors().size();
 
     private ArrayList<SensorCommon> sensors;
 
@@ -120,6 +132,30 @@ public class CommandThink extends CommandUnit
         sensors.add(new SensorTargetDistance());
         // Цель в радиусе атаки (мягкая шкала): без него сеть не различает «бью» и «иду бить».
         sensors.add(new SensorTargetInRange());
+        return sensors;
+    }
+
+    // Блок сенсоров назначения выбранной цели: по одному входу на класс здания.
+    // Вставляется в КОНЕЦ полного списка сенсоров юнита — после типовых сенсоров его
+    // класса: индексы старых входов должны остаться на месте, иначе сохранённая сеть
+    // начнёт получать сигналы зданий вместо выученных входов.
+    // Принадлежность цели (вражеское/союзное здание) дают базовые сенсоры, поэтому здесь
+    // она не дублируется: один вход отвечает только за назначение.
+    public static ArrayList<SensorCommon> CreateBuildingTypeSensors()
+    {
+        ArrayList<SensorCommon> sensors = new ArrayList<SensorCommon>();
+        // Здания фракции.
+        sensors.add(new SensorTargetCore());
+        sensors.add(new SensorTargetTower());
+        // Захватываемые нейтральные здания.
+        sensors.add(new SensorTargetGoldMine());
+        sensors.add(new SensorTargetLifeWell());
+        sensors.add(new SensorTargetMedicalTent());
+        sensors.add(new SensorTargetBallista());
+        sensors.add(new SensorTargetOutpost());
+        sensors.add(new SensorTargetEngineersWorkshop());
+        // Лагерь варваров: нейтрален, поэтому ни во «вражеское», ни в «союзное» здание не попадает.
+        sensors.add(new SensorTargetBarbarianCamp());
         return sensors;
     }
 
