@@ -7,6 +7,7 @@ import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCapturableNeutral;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingEngineersWorkshop;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
@@ -69,6 +70,9 @@ public class GameWorld {
     // потому что аванпост — не польза вокруг точки, а альтернативный якорь спавна волн
     // всей фракции, и пять точек растягивают выбор спавна по карте.
     public final static int OUTPOST_COUNT = 5;
+    // Сколько мастерских инженера появляется в мире: столько же, сколько колодцев,
+    // баллист и палаток.
+    public final static int ENGINEERS_WORKSHOP_COUNT = 3;
     // Золотая шахта ставится не ближе этого расстояния между центрами к любому зданию,
     // своего цвета или чужого, px.
     public final static int GOLD_MINE_BUILDING_DISTANCE = 500;
@@ -333,14 +337,15 @@ public class GameWorld {
         }
         // Нейтральные здания ставятся после ядер и башен: зазор в GOLD_MINE_BUILDING_DISTANCE
         // держится от уже размещённых зданий, а не наоборот. Порядок — шахты, колодцы,
-        // баллисты, палатки, аванпосты: каждое обходит и здания фракций, и поставленных
-        // до него нейтральных.
+        // баллисты, палатки, аванпосты, мастерские: каждое обходит и здания фракций, и
+        // поставленных до него нейтральных.
         Random neutralSpotRandom = random != null ? random : new Random();
         PlaceGoldMines(neutralSpotRandom);
         PlaceLifeWells(neutralSpotRandom);
         PlaceBallistas(neutralSpotRandom);
         PlaceMedicalTents(neutralSpotRandom);
         PlaceOutposts(neutralSpotRandom);
+        PlaceEngineersWorkshops(neutralSpotRandom);
         // Первый лагерь варваров появится позже: интервал бросается от того же зерна.
         campRandom = neutralSpotRandom;
         nextCampSpawnSeconds = RollCampSpawnInterval(campRandom);
@@ -603,6 +608,29 @@ public class GameWorld {
                     center[1] - BuildingOutpost.DEFAULT_HEIGHT / 2);
             outpost.setFraction(NEUTRAL_FRACTION);
             units.add(outpost);
+        }
+    }
+
+    // Размещает ENGINEERS_WORKSHOP_COUNT нейтральных мастерских — по тому же правилу зазора,
+    // что шахты, колодцы, баллисты, палатки и аванпосты, и после них: мастерская обходит
+    // ядра, башни, шахты, колодцы, баллисты, палатки, аванпосты и поставленные до неё мастерские.
+    private void PlaceEngineersWorkshops(Random random)
+    {
+        for (int i = 0; i < ENGINEERS_WORKSHOP_COUNT; i++)
+        {
+            int[] center = FindNeutralBuildingCenter(random, BuildingEngineersWorkshop.DEFAULT_WIDTH,
+                    BuildingEngineersWorkshop.DEFAULT_HEIGHT, GOLD_MINE_BUILDING_DISTANCE);
+            if (center == null)
+            {
+                System.out.println("EngineersWorkshop: точка не ближе " + GOLD_MINE_BUILDING_DISTANCE
+                        + " px к зданиям не найдена, мастерская " + (i + 1) + " пропущена");
+                return;
+            }
+            BuildingEngineersWorkshop workshop = new BuildingEngineersWorkshop(
+                    center[0] - BuildingEngineersWorkshop.DEFAULT_WIDTH / 2,
+                    center[1] - BuildingEngineersWorkshop.DEFAULT_HEIGHT / 2);
+            workshop.setFraction(NEUTRAL_FRACTION);
+            units.add(workshop);
         }
     }
 
@@ -1747,6 +1775,36 @@ public class GameWorld {
     public float GetFactionRegenMultiplier(Fraction fraction)
     {
         return 1f + BuildingMedicalTent.REGEN_BONUS_PER_TENT * CountOwnedMedicalTents(fraction);
+    }
+
+    // Сколько мастерских инженера принадлежит фракции. Нейтральные и чужие не считаются:
+    // реген зданий — польза владельца, а не самого здания.
+    public int CountOwnedEngineersWorkshops(Fraction fraction)
+    {
+        int count = 0;
+        for (PlacedObject object : units)
+        {
+            if (!(object instanceof BuildingEngineersWorkshop))
+            {
+                continue;
+            }
+            BuildingEngineersWorkshop workshop = (BuildingEngineersWorkshop) object;
+            if (workshop.IsOwned() && workshop.getFraction() == fraction)
+            {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // Скорость восстановления здоровья зданий фракции, HP в игровую секунду: каждая её
+    // мастерская добавляет BUILDING_REGEN_PER_WORKSHOP, поэтому итог линейный по числу
+    // мастерских. Без мастерских регена нет: здания чинятся только руками инженерной
+    // мастерской, в отличие от юнитов, которые восстанавливаются и сами.
+    public float GetFactionBuildingRegenPerSecond(Fraction fraction)
+    {
+        return BuildingEngineersWorkshop.BUILDING_REGEN_PER_WORKSHOP
+                * CountOwnedEngineersWorkshops(fraction);
     }
 
     // Живые аванпосты, принадлежащие фракции: якорь спавна волны выбирается между ядром

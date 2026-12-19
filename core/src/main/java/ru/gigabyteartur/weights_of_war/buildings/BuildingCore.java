@@ -100,6 +100,9 @@ public class BuildingCore extends BattleBuildingCommon
     @Override
     public void Update(GameWorld world)
     {
+        // Реген прочности от мастерских инженера — в базовом классе здания.
+        super.Update(world);
+
         // Разрушенное ядро не производит юнитов.
         if (IsDead())
         {

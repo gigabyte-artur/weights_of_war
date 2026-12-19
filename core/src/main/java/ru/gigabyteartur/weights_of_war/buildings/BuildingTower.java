@@ -48,6 +48,10 @@ public class BuildingTower extends BattleBuildingCommon
     @Override
     public void Update(GameWorld world)
     {
+        // Реген прочности от мастерских инженера — в базовом классе здания; разрушенную
+        // башню он пропускает, ниже у неё свой путь возрождения.
+        super.Update(world);
+
         // Разрушенная башня возрождается через RESPAWN_TIME секунд,
         // но только если ядро её фракции ещё не разрушено.
         if (IsDead())

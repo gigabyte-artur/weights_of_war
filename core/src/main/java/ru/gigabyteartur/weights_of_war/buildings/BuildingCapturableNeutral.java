@@ -36,6 +36,9 @@ public abstract class BuildingCapturableNeutral extends BattleBuildingCommon
     @Override
     public void Update(GameWorld world)
     {
+        // Ремонт здания мастерами фракции — в базовом классе здания.
+        super.Update(world);
+
         // Отсчёт идёт в игровом времени, как доход шахты и таймер башни: при скорости 2
         // неуязвимость длится 15 реальных секунд.
         if (protectionTimer > 0f)

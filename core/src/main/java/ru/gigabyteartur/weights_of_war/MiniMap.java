@@ -9,6 +9,7 @@ import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingEngineersWorkshop;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingMedicalTent;
@@ -213,6 +214,18 @@ public class MiniMap
             UiTheme.rect(batch, cx - half, cy - half, MINE_SQUARE, MINE_SQUARE,
                     UiTheme.withAlpha(faction, 0.9f, tmpColor));
             UiWidgets.factionDot(batch, cx, cy, MINE_DOT, UiTheme.HP_MID);
+            return;
+        }
+
+        // Мастерская инженера — тот же квадрат, но со стальной точкой: она не бьёт, не
+        // лечит точку и не спавнит волны, а чинит здания фракции, и обязана отличаться от
+        // шахты, колодца, баллисты, палатки и аванпоста.
+        if (object instanceof BuildingEngineersWorkshop)
+        {
+            float half = MINE_SQUARE / 2f;
+            UiTheme.rect(batch, cx - half, cy - half, MINE_SQUARE, MINE_SQUARE,
+                    UiTheme.withAlpha(faction, 0.9f, tmpColor));
+            UiWidgets.factionDot(batch, cx, cy, MINE_DOT, UiTheme.STEEL);
             return;
         }
 

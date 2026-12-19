@@ -31,6 +31,9 @@ public final class UiTheme
     public final static Color LABEL = new Color(0.62f, 0.61f, 0.70f, 1f);
     public final static Color VALUE = new Color(0.93f, 0.94f, 0.97f, 1f);
     public final static Color ACCENT = new Color(0.86f, 0.68f, 0.33f, 1f);        // латунь
+    // Сталь: акцент мастерской инженера. Латунь, зелёный, красный, слоновая кость и янтарь
+    // уже заняты остальными спорными нейтральными зданиями на миникарте.
+    public final static Color STEEL = new Color(0.42f, 0.70f, 0.84f, 1f);
 
     public final static Color HP_HIGH = new Color(0.33f, 0.79f, 0.38f, 1f);
     public final static Color HP_MID = new Color(0.96f, 0.74f, 0.22f, 1f);

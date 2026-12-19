@@ -168,6 +168,15 @@ public class CommandPanelTest extends HeadlessGdxTest
         assertEquals("+30%", CommandPanel.RegenBonusLine());
     }
 
+    // Мастерская даёт зданиям фиксированные HP в секунду, а не долю: строка карточки
+    // обязана повторять BUILDING_REGEN_PER_WORKSHOP, а не литерал «+1», иначе ребаланс
+    // мастерской разойдётся с панелью.
+    @Test
+    public void workshopRegenLineNamesTheWorkshopSharePerSecond()
+    {
+        assertEquals("+1 /сек", CommandPanel.WorkshopRegenLine());
+    }
+
     // Каждая фракция боевой раскладки берётся из данных мира (TEAM_CORE_SPECS), а не
     // из выдуманных тестом: имя фракции и имя её команды доходят до панели целиком.
     @Test

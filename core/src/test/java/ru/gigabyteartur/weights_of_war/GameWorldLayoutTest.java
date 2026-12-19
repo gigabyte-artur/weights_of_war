@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingEngineersWorkshop;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingMedicalTent;
@@ -394,6 +395,69 @@ public class GameWorldLayoutTest extends HeadlessGdxTest
             }
         }
         assertEquals(GameWorld.OUTPOST_COUNT, outpostCount);
+    }
+
+    // Мастерские инженера: ENGINEERS_WORKSHOP_COUNT штук, все нейтральные, целиком в мире
+    // и не ближе GOLD_MINE_BUILDING_DISTANCE между центрами к ЛЮБОМУ зданию — тому же
+    // правилу, что и шахты с колодцами, баллистами, палатками и аванпостами.
+    @Test
+    public void engineersWorkshopsStandNeutralAndClearOfEveryBuilding()
+    {
+        for (int seed = 0; seed < 200; seed++)
+        {
+            GameWorld world = new GameWorld();
+            world.InitTeams(true, new java.util.Random(seed));
+
+            int workshopCount = 0;
+            for (PlacedObject object : world.GetUnits())
+            {
+                if (!(object instanceof BuildingEngineersWorkshop))
+                {
+                    continue;
+                }
+                BuildingEngineersWorkshop workshop = (BuildingEngineersWorkshop) object;
+                workshopCount++;
+                assertEquals(GameWorld.NEUTRAL_FRACTION, workshop.getFraction(),
+                        "seed " + seed + ": мастерская ставится нейтральной");
+                assertTrue(workshop.getX() >= world.getWorldLeft() && workshop.getY() >= world.getWorldBottom()
+                                && workshop.getX() + workshop.getWidth() <= world.getWorldRight()
+                                && workshop.getY() + workshop.getHeight() <= world.getWorldTop(),
+                        "seed " + seed + ": мастерская выходит за границы мира");
+
+                for (PlacedObject other : world.GetUnits())
+                {
+                    if (!(other instanceof BattleBuildingCommon) || other == workshop)
+                    {
+                        continue;
+                    }
+                    BattleBuildingCommon building = (BattleBuildingCommon) other;
+                    float centerDistance = CenterDistance(workshop, building);
+                    assertTrue(centerDistance >= GameWorld.GOLD_MINE_BUILDING_DISTANCE,
+                            "seed " + seed + ": мастерская ближе " + GameWorld.GOLD_MINE_BUILDING_DISTANCE
+                                    + " px к зданию " + building.GetClassName() + " (" + centerDistance + " px)");
+                }
+            }
+            assertEquals(GameWorld.ENGINEERS_WORKSHOP_COUNT, workshopCount,
+                    "seed " + seed + ": мастерских в мире");
+        }
+    }
+
+    // Прежний мир из четырёх фракций (Init) получает мастерские на тех же правах.
+    @Test
+    public void legacyWorldAlsoHasEngineersWorkshops()
+    {
+        GameWorld world = new GameWorld();
+        world.Init();
+
+        int workshopCount = 0;
+        for (PlacedObject object : world.GetUnits())
+        {
+            if (object instanceof BuildingEngineersWorkshop)
+            {
+                workshopCount++;
+            }
+        }
+        assertEquals(GameWorld.ENGINEERS_WORKSHOP_COUNT, workshopCount);
     }
 
     // Расстояние между центрами зданий: GetDistance считает по левым верхним углам

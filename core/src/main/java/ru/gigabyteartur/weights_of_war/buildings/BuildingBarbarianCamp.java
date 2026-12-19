@@ -45,6 +45,10 @@ public class BuildingBarbarianCamp extends BattleBuildingCommon
     @Override
     public void Update(GameWorld world)
     {
+        // Реген прочности от мастерских инженера — в базовом классе здания. У варварской
+        // фракции мастерских нет, поэтому для лагеря счётчик даёт ноль.
+        super.Update(world);
+
         if (IsDead())
         {
             return;

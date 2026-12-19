@@ -16,6 +16,7 @@ import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCapturableNeutral;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingEngineersWorkshop;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingMedicalTent;
@@ -835,6 +836,10 @@ public class CommandPanel
         {
             return ShowOutpostRows(batch, (BuildingOutpost) building, world, x, right, y);
         }
+        if (building instanceof BuildingEngineersWorkshop)
+        {
+            return ShowEngineersWorkshopRows(batch, (BuildingEngineersWorkshop) building, world, x, right, y);
+        }
         if (building instanceof BuildingGoldMine)
         {
             return ShowGoldMineRows(batch, (BuildingGoldMine) building, world, x, right, y);
@@ -929,6 +934,29 @@ public class CommandPanel
         }
         return StatRow(batch, font, x, y, width, "Аванпостов у владельца",
                 String.valueOf(world.GetOwnedOutposts(outpost.getFraction()).size()), UiTheme.VALUE);
+    }
+
+    // Мастерская чинит не точку, а все здания фракции (BattleBuildingCommon.Update), поэтому
+    // карточка показывает и скорость за одну мастерскую, и сколько их у владельца: «+1 /сек»
+    // неотличимо от «+1 /сек, но мастерской у тебя ни одной».
+    private float ShowEngineersWorkshopRows(SpriteBatch batch, BuildingEngineersWorkshop workshop,
+                                            GameWorld world, float x, float right, float y)
+    {
+        BitmapFont font = GameFonts.body();
+        float width = right - x;
+        y = StatRow(batch, font, x, y, width, "Реген за мастерскую", WorkshopRegenLine(), UiTheme.HP_HIGH);
+
+        // Нейтральная мастерская здания не чинит: ремонт просыпается вместе с владельцем.
+        if (!workshop.IsOwned())
+        {
+            return StatRow(batch, font, x, y, width, "Мастерская", ActivationLine(false), UiTheme.LABEL);
+        }
+
+        Fraction owner = workshop.getFraction();
+        y = StatRow(batch, font, x, y, width, "Мастерских у владельца",
+                String.valueOf(world.CountOwnedEngineersWorkshops(owner)), UiTheme.VALUE);
+        return StatRow(batch, font, x, y, width, "Реген зданий",
+                PerSecond(world.GetFactionBuildingRegenPerSecond(owner)), UiTheme.HP_HIGH);
     }
 
     // Шахта отдаёт доход ядру владельца (GameWorld.CreditGoldToCore), поэтому строка
@@ -1280,6 +1308,13 @@ public class CommandPanel
     public static String RegenBonusLine()
     {
         return "+" + Math.round(BuildingMedicalTent.REGEN_BONUS_PER_TENT * 100) + "%";
+    }
+
+    // Ремонт за одну мастерскую: та же скорость, что стоит в константе здания, а не литерал
+    // «1», иначе ребаланс BuildingEngineersWorkshop разойдётся с тем, что показывает панель.
+    public static String WorkshopRegenLine()
+    {
+        return "+" + PerSecond(BuildingEngineersWorkshop.BUILDING_REGEN_PER_WORKSHOP);
     }
 
     // Орудие баллисты и лечение колодца просыпаются вместе с владельцем (см.
