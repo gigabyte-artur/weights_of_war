@@ -7,6 +7,7 @@ import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingMedicalTent;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingOutpost;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.units.UnitSwordman;
 
@@ -331,6 +332,68 @@ public class GameWorldLayoutTest extends HeadlessGdxTest
             }
         }
         assertEquals(GameWorld.MEDICAL_TENT_COUNT, tentCount);
+    }
+
+    // Аванпосты: OUTPOST_COUNT штук, все нейтральные, целиком в мире и не ближе
+    // GOLD_MINE_BUILDING_DISTANCE между центрами к ЛЮБОМУ зданию — тому же правилу,
+    // что и шахты с колодцами, баллистами и палатками, потому что ставятся той же раскладкой.
+    @Test
+    public void outpostsStandNeutralAndClearOfEveryBuilding()
+    {
+        for (int seed = 0; seed < 200; seed++)
+        {
+            GameWorld world = new GameWorld();
+            world.InitTeams(true, new java.util.Random(seed));
+
+            int outpostCount = 0;
+            for (PlacedObject object : world.GetUnits())
+            {
+                if (!(object instanceof BuildingOutpost))
+                {
+                    continue;
+                }
+                BuildingOutpost outpost = (BuildingOutpost) object;
+                outpostCount++;
+                assertEquals(GameWorld.NEUTRAL_FRACTION, outpost.getFraction(),
+                        "seed " + seed + ": аванпост ставится нейтральным");
+                assertTrue(outpost.getX() >= world.getWorldLeft() && outpost.getY() >= world.getWorldBottom()
+                                && outpost.getX() + outpost.getWidth() <= world.getWorldRight()
+                                && outpost.getY() + outpost.getHeight() <= world.getWorldTop(),
+                        "seed " + seed + ": аванпост выходит за границы мира");
+
+                for (PlacedObject other : world.GetUnits())
+                {
+                    if (!(other instanceof BattleBuildingCommon) || other == outpost)
+                    {
+                        continue;
+                    }
+                    BattleBuildingCommon building = (BattleBuildingCommon) other;
+                    float centerDistance = CenterDistance(outpost, building);
+                    assertTrue(centerDistance >= GameWorld.GOLD_MINE_BUILDING_DISTANCE,
+                            "seed " + seed + ": аванпост ближе " + GameWorld.GOLD_MINE_BUILDING_DISTANCE
+                                    + " px к зданию " + building.GetClassName() + " (" + centerDistance + " px)");
+                }
+            }
+            assertEquals(GameWorld.OUTPOST_COUNT, outpostCount, "seed " + seed + ": аванпостов в мире");
+        }
+    }
+
+    // Прежний мир из четырёх фракций (Init) получает аванпосты на тех же правах.
+    @Test
+    public void legacyWorldAlsoHasOutposts()
+    {
+        GameWorld world = new GameWorld();
+        world.Init();
+
+        int outpostCount = 0;
+        for (PlacedObject object : world.GetUnits())
+        {
+            if (object instanceof BuildingOutpost)
+            {
+                outpostCount++;
+            }
+        }
+        assertEquals(GameWorld.OUTPOST_COUNT, outpostCount);
     }
 
     // Расстояние между центрами зданий: GetDistance считает по левым верхним углам

@@ -12,6 +12,7 @@ import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingMedicalTent;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingOutpost;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.ui.UiTheme;
 import ru.gigabyteartur.weights_of_war.ui.UiWidgets;
@@ -201,6 +202,17 @@ public class MiniMap
             UiTheme.rect(batch, cx - half, cy - half, MINE_SQUARE, MINE_SQUARE,
                     UiTheme.withAlpha(faction, 0.9f, tmpColor));
             UiWidgets.factionDot(batch, cx, cy, MINE_DOT, UiTheme.TITLE);
+            return;
+        }
+
+        // Аванпост — тот же квадрат, но с янтарной точкой: спорное нейтральное здание
+        // якоря спавна волн обязано отличаться от шахты, колодца, баллисты и палатки.
+        if (object instanceof BuildingOutpost)
+        {
+            float half = MINE_SQUARE / 2f;
+            UiTheme.rect(batch, cx - half, cy - half, MINE_SQUARE, MINE_SQUARE,
+                    UiTheme.withAlpha(faction, 0.9f, tmpColor));
+            UiWidgets.factionDot(batch, cx, cy, MINE_DOT, UiTheme.HP_MID);
             return;
         }
 

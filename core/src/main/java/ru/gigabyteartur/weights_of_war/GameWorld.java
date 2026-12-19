@@ -11,6 +11,7 @@ import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingMedicalTent;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingOutpost;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorCommon;
 import ru.gigabyteartur.weights_of_war.commands.CommandThink;
@@ -64,6 +65,10 @@ public class GameWorld {
     // Сколько медицинских палаток появляется в мире: столько же, сколько колодцев и баллист,
     // — ни одно из них не кормит золотом, но каждое меняет ход боя вокруг своей точки.
     public final static int MEDICAL_TENT_COUNT = 3;
+    // Сколько аванпостов появляется в мире: их больше, чем у остальных нейтральных зданий,
+    // потому что аванпост — не польза вокруг точки, а альтернативный якорь спавна волн
+    // всей фракции, и пять точек растягивают выбор спавна по карте.
+    public final static int OUTPOST_COUNT = 5;
     // Золотая шахта ставится не ближе этого расстояния между центрами к любому зданию,
     // своего цвета или чужого, px.
     public final static int GOLD_MINE_BUILDING_DISTANCE = 500;
@@ -328,13 +333,14 @@ public class GameWorld {
         }
         // Нейтральные здания ставятся после ядер и башен: зазор в GOLD_MINE_BUILDING_DISTANCE
         // держится от уже размещённых зданий, а не наоборот. Порядок — шахты, колодцы,
-        // баллисты, палатки: каждое обходит и здания фракций, и поставленных до него
-        // нейтральных.
+        // баллисты, палатки, аванпосты: каждое обходит и здания фракций, и поставленных
+        // до него нейтральных.
         Random neutralSpotRandom = random != null ? random : new Random();
         PlaceGoldMines(neutralSpotRandom);
         PlaceLifeWells(neutralSpotRandom);
         PlaceBallistas(neutralSpotRandom);
         PlaceMedicalTents(neutralSpotRandom);
+        PlaceOutposts(neutralSpotRandom);
         // Первый лагерь варваров появится позже: интервал бросается от того же зерна.
         campRandom = neutralSpotRandom;
         nextCampSpawnSeconds = RollCampSpawnInterval(campRandom);
@@ -574,6 +580,29 @@ public class GameWorld {
                     center[1] - BuildingMedicalTent.DEFAULT_HEIGHT / 2);
             tent.setFraction(NEUTRAL_FRACTION);
             units.add(tent);
+        }
+    }
+
+    // Размещает OUTPOST_COUNT нейтральных аванпостов — по тому же правилу зазора,
+    // что шахты, колодцы, баллисты и палатки, и после них: аванпост обходит ядра, башни,
+    // шахты, колодцы, баллисты, палатки и поставленные до него аванпосты.
+    private void PlaceOutposts(Random random)
+    {
+        for (int i = 0; i < OUTPOST_COUNT; i++)
+        {
+            int[] center = FindNeutralBuildingCenter(random, BuildingOutpost.DEFAULT_WIDTH,
+                    BuildingOutpost.DEFAULT_HEIGHT, GOLD_MINE_BUILDING_DISTANCE);
+            if (center == null)
+            {
+                System.out.println("Outpost: точка не ближе " + GOLD_MINE_BUILDING_DISTANCE
+                        + " px к зданиям не найдена, аванпост " + (i + 1) + " пропущен");
+                return;
+            }
+            BuildingOutpost outpost = new BuildingOutpost(
+                    center[0] - BuildingOutpost.DEFAULT_WIDTH / 2,
+                    center[1] - BuildingOutpost.DEFAULT_HEIGHT / 2);
+            outpost.setFraction(NEUTRAL_FRACTION);
+            units.add(outpost);
         }
     }
 
@@ -1718,6 +1747,27 @@ public class GameWorld {
     public float GetFactionRegenMultiplier(Fraction fraction)
     {
         return 1f + BuildingMedicalTent.REGEN_BONUS_PER_TENT * CountOwnedMedicalTents(fraction);
+    }
+
+    // Живые аванпосты, принадлежащие фракции: якорь спавна волны выбирается между ядром
+    // и этим списком (BuildingCore.FindSpawnAnchor). Нейтральные и чужие не входят —
+    // чужой аванпост спавнит волны чужой фракции.
+    public ArrayList<BuildingOutpost> GetOwnedOutposts(Fraction fraction)
+    {
+        ArrayList<BuildingOutpost> outposts = new ArrayList<BuildingOutpost>();
+        for (PlacedObject object : units)
+        {
+            if (!(object instanceof BuildingOutpost) || object.IsDead())
+            {
+                continue;
+            }
+            BuildingOutpost outpost = (BuildingOutpost) object;
+            if (outpost.IsOwned() && outpost.getFraction() == fraction)
+            {
+                outposts.add(outpost);
+            }
+        }
+        return outposts;
     }
 
     // Возвращает количество живых союзников (юнитов и зданий той же фракции)

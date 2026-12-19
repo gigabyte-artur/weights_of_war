@@ -19,6 +19,7 @@ import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingLifeWell;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingMedicalTent;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingOutpost;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.commands.CommandUnit;
 import ru.gigabyteartur.weights_of_war.ui.GameFonts;
@@ -830,6 +831,10 @@ public class CommandPanel
         {
             return ShowMedicalTentRows(batch, (BuildingMedicalTent) building, world, x, right, y);
         }
+        if (building instanceof BuildingOutpost)
+        {
+            return ShowOutpostRows(batch, (BuildingOutpost) building, world, x, right, y);
+        }
         if (building instanceof BuildingGoldMine)
         {
             return ShowGoldMineRows(batch, (BuildingGoldMine) building, world, x, right, y);
@@ -904,6 +909,26 @@ public class CommandPanel
                 PerSecond(BattleUnitCommon.HEALTH_REGEN_PER_SECOND
                         * world.GetFactionRegenMultiplier(owner)),
                 UiTheme.HP_HIGH);
+    }
+
+    // Аванпост не лечит и не бьёт: его смысл — якорь спавна волн владельца, поэтому
+    // карточка отвечает на два вопроса «работает ли точка» и «сколько таких точек у тебя».
+    private float ShowOutpostRows(SpriteBatch batch, BuildingOutpost outpost, GameWorld world,
+                                  float x, float right, float y)
+    {
+        BitmapFont font = GameFonts.body();
+        float width = right - x;
+        y = StatRow(batch, font, x, y, width, "Точка спавна волн",
+                ActivationLine(outpost.IsOwned()),
+                outpost.IsOwned() ? UiTheme.HP_HIGH : UiTheme.LABEL);
+
+        // Нейтральный аванпост волн не спавнит: якорь просыпается вместе с владельцем.
+        if (!outpost.IsOwned())
+        {
+            return y;
+        }
+        return StatRow(batch, font, x, y, width, "Аванпостов у владельца",
+                String.valueOf(world.GetOwnedOutposts(outpost.getFraction()).size()), UiTheme.VALUE);
     }
 
     // Шахта отдаёт доход ядру владельца (GameWorld.CreditGoldToCore), поэтому строка

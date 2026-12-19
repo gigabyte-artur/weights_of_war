@@ -144,6 +144,12 @@ public class BuildingCore extends BattleBuildingCommon
             return false;
         }
 
+        // Якорь волны: точка спавна всей волны выбирается один раз — случайным образом
+        // между ядром и всеми аванпостами фракции. Отдельный бросок на юнита размазал
+        // бы волну по карте, и «случайная точка спавна» перестала бы читаться как выбор
+        // места выпуска отряда.
+        BattleBuildingCommon anchor = FindSpawnAnchor(world);
+
         GenerationNumber++;
         // При первой генерации создаём нейросети для каждого типа юнитов,
         // если они ещё не загружены из сохранения. Вписанному ядру сети не нужны:
@@ -216,7 +222,7 @@ public class BuildingCore extends BattleBuildingCommon
 
         for (int i = 0; i < SWORDMEN_COUNT; i++)
         {
-            int[] position = FindSpawnPosition(world, UnitSwordman.DEFAULT_WIDTH, UnitSwordman.DEFAULT_HEIGHT);
+            int[] position = FindSpawnPosition(world, anchor, UnitSwordman.DEFAULT_WIDTH, UnitSwordman.DEFAULT_HEIGHT);
             UnitSwordman unit = world.FindDeadUnit(UnitSwordman.class);
             if (unit == null)
             {
@@ -244,7 +250,7 @@ public class BuildingCore extends BattleBuildingCommon
 
         for (int i = 0; i < ARCHERS_COUNT; i++)
         {
-            int[] position = FindSpawnPosition(world, UnitArcher.DEFAULT_WIDTH, UnitArcher.DEFAULT_HEIGHT);
+            int[] position = FindSpawnPosition(world, anchor, UnitArcher.DEFAULT_WIDTH, UnitArcher.DEFAULT_HEIGHT);
             UnitArcher unit = world.FindDeadUnit(UnitArcher.class);
             if (unit == null)
             {
@@ -272,7 +278,7 @@ public class BuildingCore extends BattleBuildingCommon
 
         for (int i = 0; i < SHIELDMEN_COUNT; i++)
         {
-            int[] position = FindSpawnPosition(world, UnitShieldman.DEFAULT_WIDTH, UnitShieldman.DEFAULT_HEIGHT);
+            int[] position = FindSpawnPosition(world, anchor, UnitShieldman.DEFAULT_WIDTH, UnitShieldman.DEFAULT_HEIGHT);
             UnitShieldman unit = world.FindDeadUnit(UnitShieldman.class);
             if (unit == null)
             {
@@ -300,7 +306,7 @@ public class BuildingCore extends BattleBuildingCommon
 
         for (int i = 0; i < PRIESTS_COUNT; i++)
         {
-            int[] position = FindSpawnPosition(world, UnitPriest.DEFAULT_WIDTH, UnitPriest.DEFAULT_HEIGHT);
+            int[] position = FindSpawnPosition(world, anchor, UnitPriest.DEFAULT_WIDTH, UnitPriest.DEFAULT_HEIGHT);
             UnitPriest unit = world.FindDeadUnit(UnitPriest.class);
             if (unit == null)
             {
@@ -328,7 +334,7 @@ public class BuildingCore extends BattleBuildingCommon
 
         for (int i = 0; i < SCOUTS_COUNT; i++)
         {
-            int[] position = FindSpawnPosition(world, UnitScout.DEFAULT_WIDTH, UnitScout.DEFAULT_HEIGHT);
+            int[] position = FindSpawnPosition(world, anchor, UnitScout.DEFAULT_WIDTH, UnitScout.DEFAULT_HEIGHT);
             UnitScout unit = world.FindDeadUnit(UnitScout.class);
             if (unit == null)
             {
@@ -359,14 +365,26 @@ public class BuildingCore extends BattleBuildingCommon
         return offspring;
     }
 
-    // Генерирует случайную свободную позицию для юнита: 70% — в центре карты, остальные — у ядра.
-    private int[] FindSpawnPosition(GameWorld world, int width, int height)
+    // Якорь волны: случайное здание среди ядра и всех аванпостов фракции. Пакетная
+    // видимость — тестам нужен якорь напрямую: бросок внутри ProduceUnits не отделить
+    // от эволюции и бросков спавна.
+    BattleBuildingCommon FindSpawnAnchor(GameWorld world)
+    {
+        ArrayList<BattleBuildingCommon> anchors = new ArrayList<BattleBuildingCommon>();
+        anchors.add(this);
+        anchors.addAll(world.GetOwnedOutposts(getFraction()));
+        return anchors.get(random.nextInt(anchors.size()));
+    }
+
+    // Генерирует случайную свободную позицию для юнита: точка в радиусе SPAWN_RADIUS
+    // от якоря волны (ядро или один из аванпостов фракции).
+    private int[] FindSpawnPosition(GameWorld world, BattleBuildingCommon anchor, int width, int height)
     {
         if (random.nextDouble() < CENTER_SPAWN_RATE)
         {
             return FindSpawnAtMapCenter(world, width, height);
         }
-        return FindSpawnAtCore(world, width, height);
+        return FindSpawnAtBuilding(world, anchor, width, height);
     }
 
     // Случайная позиция в радиусе CENTER_SPAWN_RADIUS от центра игровой области.
@@ -381,13 +399,13 @@ public class BuildingCore extends BattleBuildingCommon
         return world.FindFreePosition(spawnX, spawnY, width, height);
     }
 
-    // Случайная позиция в радиусе SPAWN_RADIUS от центра ядра.
-    private int[] FindSpawnAtCore(GameWorld world, int width, int height)
+    // Случайная позиция в радиусе SPAWN_RADIUS от центра здания-якоря.
+    private int[] FindSpawnAtBuilding(GameWorld world, BattleBuildingCommon anchor, int width, int height)
     {
         double angle = random.nextDouble() * 2.0 * Math.PI;
         double radius = SPAWN_RADIUS * Math.sqrt(random.nextDouble());
-        int centerX = getX() + getWidth() / 2;
-        int centerY = getY() + getHeight() / 2;
+        int centerX = anchor.getX() + anchor.getWidth() / 2;
+        int centerY = anchor.getY() + anchor.getHeight() / 2;
         int spawnX = centerX + (int) Math.round(radius * Math.cos(angle));
         int spawnY = centerY + (int) Math.round(radius * Math.sin(angle));
         return world.FindFreePosition(spawnX, spawnY, width, height);
