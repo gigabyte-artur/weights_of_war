@@ -24,9 +24,14 @@ import ru.gigabyteartur.weights_of_war.units.UnitPriest;
 
 public class NeuroNetOverlay
 {
+    private static final double WEAK_SIGNAL_LIMIT = 0.3;
+    private static final float WEAK_TOGGLE_WIDTH = 190f;
+    private static final float WEAK_TOGGLE_HEIGHT = 28f;
     private final Rectangle windowBounds = new Rectangle();
     private final Rectangle graphBounds = new Rectangle();
     private final Rectangle closeBounds = new Rectangle();
+    private final Rectangle weakToggleBounds = new Rectangle();
+    private boolean hideWeak;
     private final ArrayList<Node> nodes = new ArrayList<>();
     private final ArrayList<Edge> edges = new ArrayList<>();
     private final IdentityHashMap<Neuron, Node> nodeByNeuron = new IdentityHashMap<>();
@@ -116,6 +121,11 @@ public class NeuroNetOverlay
             return false;
         }
         layout();
+        if (weakToggleBounds.contains(x, y))
+        {
+            hideWeak = !hideWeak;
+            return true;
+        }
         if (closeBounds.contains(x, y))
         {
             Close();
@@ -146,15 +156,40 @@ public class NeuroNetOverlay
         return new Rectangle(closeBounds);
     }
 
+    public Rectangle GetWeakToggleBounds()
+    {
+        layout();
+        return new Rectangle(weakToggleBounds);
+    }
+
+    public boolean IsHidingWeakEdges()
+    {
+        return hideWeak;
+    }
+
+    public static boolean IsWeakSignal(double signal)
+    {
+        return Math.abs(signal) <= WEAK_SIGNAL_LIMIT;
+    }
+
     public Neuron NeuronAt(float x, float y)
     {
         Node node = nodeAt(x, y);
         return node == null ? null : node.neuron;
     }
 
-    public static float Brightness(double signal)
+    // Сигнал ≤ -1 — красный, 0 — жёлтый, ≥ 1 — зелёный; между порогами линейная интерполяция.
+    public static void SignalColor(double signal, Color out)
     {
-        return 0.18f + 0.82f * (float) Math.min(1.0, Math.abs(signal));
+        float t = (float) Math.max(-1.0, Math.min(1.0, signal));
+        if (t < 0f)
+        {
+            out.set(1f, t + 1f, 0f, 1f);
+        }
+        else
+        {
+            out.set(1f - t, 1f, 0f, 1f);
+        }
     }
 
     private void rebuild()
@@ -221,6 +256,8 @@ public class NeuroNetOverlay
         float h = Math.max(1f, Math.min(980f, height - 32f));
         windowBounds.set(left + (width - left - w) / 2f, (height - h) / 2f, w, h);
         closeBounds.set(windowBounds.x + w - 42f, windowBounds.y + h - 42f, 28f, 28f);
+        weakToggleBounds.set(closeBounds.x - 8f - WEAK_TOGGLE_WIDTH, closeBounds.y,
+                WEAK_TOGGLE_WIDTH, WEAK_TOGGLE_HEIGHT);
         graphBounds.set(windowBounds.x + 38f, windowBounds.y + 100f,
                 Math.max(1f, w - 76f), Math.max(1f, h - 200f));
         if (network == null)
@@ -275,10 +312,25 @@ public class NeuroNetOverlay
                 + " · G" + unit.getGenerationNumber(), windowBounds.width - 90f), windowBounds.x + 18f, top - 20f);
         font.setColor(Color.WHITE);
         small.setColor(UiTheme.LABEL);
-        small.draw(batch, "Все слои · " + nodes.size() + " нейронов · " + edges.size() + " связей",
-                windowBounds.x + 18f, top - 48f);
+        String stats = "Все слои · " + nodes.size() + " нейронов · " + edges.size() + " связей";
+        if (hideWeak)
+        {
+            int hidden = 0;
+            for (Edge edge : edges)
+            {
+                if (IsWeakSignal(edge.axon.GetSignal()))
+                {
+                    hidden++;
+                }
+            }
+            stats += " · скрыто слабых: " + hidden;
+        }
+        small.draw(batch, stats, windowBounds.x + 18f, top - 48f);
         small.setColor(Color.WHITE);
         drawClose(batch);
+        UiWidgets.button(batch, GameFonts.small(), weakToggleBounds,
+                hideWeak ? "Скрыть слабые: вкл" : "Скрыть слабые: выкл",
+                Gdx.input.getX(), Gdx.graphics.getHeight() - Gdx.input.getY(), hideWeak, UiTheme.ACCENT);
         for (int i = 0; i < layerNames.size(); i++)
         {
             float x = graphBounds.x + (layerNames.size() == 1 ? graphBounds.width / 2f
@@ -296,8 +348,11 @@ public class NeuroNetOverlay
         Edge hoveredEdge = null;
         for (Edge edge : edges)
         {
-            float brightness = Brightness(edge.axon.GetSignal());
-            color.set(brightness, brightness, brightness, 1f);
+            if (hideWeak && IsWeakSignal(edge.axon.GetSignal()))
+            {
+                continue;
+            }
+            SignalColor(edge.axon.GetSignal(), color);
             line(batch, edge.source.x, edge.source.y, edge.target.x, edge.target.y, 1f);
             if (hovered == null && Intersector.distanceSegmentPoint(edge.source.x, edge.source.y,
                     edge.target.x, edge.target.y, mouseX, mouseY) <= 2f
@@ -313,10 +368,13 @@ public class NeuroNetOverlay
         {
             for (Edge edge : edges)
             {
+                if (hideWeak && IsWeakSignal(edge.axon.GetSignal()))
+                {
+                    continue;
+                }
                 if (hovered != null && (edge.source == hovered || edge.target == hovered) || edge == hoveredEdge)
                 {
-                    float brightness = Brightness(edge.axon.GetSignal());
-                    color.set(brightness, brightness, brightness, 1f);
+                    SignalColor(edge.axon.GetSignal(), color);
                     line(batch, edge.source.x, edge.source.y, edge.target.x, edge.target.y, 2f);
                 }
             }
@@ -326,8 +384,8 @@ public class NeuroNetOverlay
             batch.setColor(Color.BLACK);
             float r = node.radius + 1.5f;
             batch.draw(UiTheme.circle(24), node.x - r, node.y - r, r * 2f, r * 2f);
-            float brightness = Brightness(node.neuron.GetSignal());
-            batch.setColor(brightness, brightness, brightness, 1f);
+            SignalColor(node.neuron.GetSignal(), color);
+            batch.setColor(color);
             r = node.radius;
             batch.draw(UiTheme.circle(24), node.x - r, node.y - r, r * 2f, r * 2f);
             if (node.blocked)
@@ -366,12 +424,11 @@ public class NeuroNetOverlay
         BitmapFont font = GameFonts.small();
         for (int i = 0; i < 64; i++)
         {
-            float brightness = Brightness(i / 63.0);
-            color.set(brightness, brightness, brightness, 1f);
+            SignalColor(-1.0 + 2.0 * i / 63.0, color);
             UiTheme.rect(batch, left + i * 2f, bottom + 22f, 2f, 9f, color);
         }
         font.setColor(UiTheme.LABEL);
-        font.draw(batch, UiWidgets.fitText(font, "0 → |сигнал| ≥ 1 · яркость — модуль · / — недоступный выход",
+        font.draw(batch, UiWidgets.fitText(font, "-1 · 0 · +1 · цвет — значение сигнала · / — недоступный выход",
                 windowBounds.width - 180f), left + 140f, bottom + 33f);
         String detail = "Наведите на нейрон или связь · обновляется при решениях юнита · Esc — закрыть";
         if (hovered != null)

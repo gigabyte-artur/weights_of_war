@@ -1,6 +1,7 @@
 package ru.gigabyteartur.weights_of_war.ui;
 
 import com.badlogic.gdx.Input;
+import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.math.Rectangle;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -112,13 +113,23 @@ class NeuroNetOverlayTest extends HeadlessGdxTest
     }
 
     @Test
-    void brightnessUsesMagnitudeAndSaturatesAtWhite()
+    void signalColorMapsNegativeToRedZeroToYellowAndPositiveToGreen()
     {
-        assertEquals(0.18f, NeuroNetOverlay.Brightness(0), 1e-6);
-        assertEquals(0.59f, NeuroNetOverlay.Brightness(0.5), 1e-6);
-        assertEquals(0.59f, NeuroNetOverlay.Brightness(-0.5), 1e-6);
-        assertEquals(1f, NeuroNetOverlay.Brightness(1), 1e-6);
-        assertEquals(1f, NeuroNetOverlay.Brightness(-4), 1e-6);
+        Color out = new Color();
+        NeuroNetOverlay.SignalColor(-4, out);
+        assertEquals(new Color(1f, 0f, 0f, 1f), out);
+        NeuroNetOverlay.SignalColor(-1, out);
+        assertEquals(new Color(1f, 0f, 0f, 1f), out);
+        NeuroNetOverlay.SignalColor(-0.5, out);
+        assertEquals(new Color(1f, 0.5f, 0f, 1f), out);
+        NeuroNetOverlay.SignalColor(0, out);
+        assertEquals(new Color(1f, 1f, 0f, 1f), out);
+        NeuroNetOverlay.SignalColor(0.5, out);
+        assertEquals(new Color(0.5f, 1f, 0f, 1f), out);
+        NeuroNetOverlay.SignalColor(1, out);
+        assertEquals(new Color(0f, 1f, 0f, 1f), out);
+        NeuroNetOverlay.SignalColor(4, out);
+        assertEquals(new Color(0f, 1f, 0f, 1f), out);
     }
 
     @Test
@@ -135,5 +146,34 @@ class NeuroNetOverlayTest extends HeadlessGdxTest
         overlay.Toggle(unit);
         assertTrue(overlay.HandleKey(Input.Keys.ESCAPE));
         assertFalse(overlay.IsOpen());
+    }
+
+    @Test
+    void weakSignalThresholdIsInclusiveAtPointThree()
+    {
+        assertTrue(NeuroNetOverlay.IsWeakSignal(0));
+        assertTrue(NeuroNetOverlay.IsWeakSignal(0.3));
+        assertTrue(NeuroNetOverlay.IsWeakSignal(-0.3));
+        assertFalse(NeuroNetOverlay.IsWeakSignal(0.31));
+        assertFalse(NeuroNetOverlay.IsWeakSignal(-1));
+    }
+
+    @Test
+    void weakToggleSwitchesHidingAndPersistsAcrossClose()
+    {
+        assertFalse(overlay.IsHidingWeakEdges());
+        overlay.Toggle(unit);
+        Rectangle bounds = overlay.GetWeakToggleBounds();
+        float cx = bounds.x + bounds.width / 2f;
+        float cy = bounds.y + bounds.height / 2f;
+        assertTrue(overlay.HandleClick(cx, cy));
+        assertTrue(overlay.IsHidingWeakEdges());
+        assertTrue(overlay.IsOpen());
+        assertTrue(overlay.HandleKey(Input.Keys.ESCAPE));
+        assertFalse(overlay.IsOpen());
+        overlay.Toggle(unit);
+        assertTrue(overlay.IsHidingWeakEdges());
+        assertTrue(overlay.HandleClick(cx, cy));
+        assertFalse(overlay.IsHidingWeakEdges());
     }
 }
