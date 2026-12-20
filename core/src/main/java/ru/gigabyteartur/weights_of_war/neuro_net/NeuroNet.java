@@ -19,7 +19,7 @@ import org.w3c.dom.NodeList;
 // Нейронная сеть.
 public class NeuroNet
 {
-    public final static int NEURO_NET_FORMAT_VERSION = 8;       // Версия формата сохранения нейронной сети. Поднимать при каждом изменении XML-формата.
+    public final static int NEURO_NET_FORMAT_VERSION = 9;       // Поднимать при изменении XML-формата или контракта сенсоров и команд.
 
     private static NeuroNet logTarget = null;                   // Сеть, состояние которой нужно залогировать при следующем CalcSignals.
     private static String logFileName = null;                   // Имя файла для лога состояния сети.

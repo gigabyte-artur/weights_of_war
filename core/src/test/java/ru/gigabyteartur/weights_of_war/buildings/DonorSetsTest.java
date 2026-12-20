@@ -8,11 +8,17 @@ import ru.gigabyteartur.weights_of_war.GameWorld;
 import ru.gigabyteartur.weights_of_war.HeadlessGdxTest;
 import ru.gigabyteartur.weights_of_war.PlacedObject;
 import ru.gigabyteartur.weights_of_war.neuro_net.NeuroNet;
+import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
+import ru.gigabyteartur.weights_of_war.units.UnitArcher;
+import ru.gigabyteartur.weights_of_war.units.UnitPriest;
+import ru.gigabyteartur.weights_of_war.units.UnitScout;
+import ru.gigabyteartur.weights_of_war.units.UnitShieldman;
 import ru.gigabyteartur.weights_of_war.units.UnitSwordman;
 
 import java.io.File;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -235,6 +241,93 @@ public class DonorSetsTest extends HeadlessGdxTest
 
         // Test would verify: if rank 2 is selected but Priest is missing,
         // load should fall back to rank 1's Priest
+    }
+
+    @Test
+    public void versionEightDonorsStartFreshWithCurrentSensorsAndCommands() throws Exception
+    {
+        String[] types = {"Swordman", "Archer", "Shieldman", "Priest", "Scout"};
+        for (String type : types)
+        {
+            boolean priest = type.equals("Priest");
+            NeuroNet legacy = new NeuroNet();
+            legacy.GenerateAddLayer(priest ? 34 : 29, true, false);
+            legacy.GenerateAddLayer(20, false, false);
+            legacy.GenerateAddLayer(20, false, false);
+            legacy.GenerateAddLayer(priest ? 11 : 10, false, true);
+            legacy.AddMemoryLayer(8);
+            legacy.Compile();
+            for (String suffix : new String[]{"", "_2", "_3"})
+            {
+                File file = new File(savesDir, type + suffix + ".xml");
+                legacy.SaveToFile(file.getAbsolutePath());
+                String xml = Files.readString(file.toPath()).replace(
+                        "<format_version>" + NeuroNet.NEURO_NET_FORMAT_VERSION + "</format_version>",
+                        "<format_version>8</format_version>");
+                Files.writeString(file.toPath(), xml);
+            }
+        }
+
+        GameWorld world = new GameWorld();
+        BuildingCore core = new BuildingCore(0, 0);
+        core.setFraction(new Fraction("Fresh", null));
+        world.AddUnit(core);
+        Method load = GameWorld.class.getDeclaredMethod("LoadSavedNeuroNets");
+        load.setAccessible(true);
+        load.invoke(world);
+
+        for (Class<? extends BattleUnitCommon> type : List.of(
+                UnitSwordman.class, UnitArcher.class, UnitShieldman.class, UnitPriest.class, UnitScout.class))
+        {
+            assertNull(core.GetChampionNet(type), "устаревший донор " + type + " не должен загружаться");
+        }
+        assertTrue(core.ProduceUnits(world));
+        int unitCount = 0;
+        for (PlacedObject object : world.GetUnits())
+        {
+            if (object instanceof BattleUnitCommon)
+            {
+                BattleUnitCommon unit = (BattleUnitCommon) object;
+                NeuroNet net = unit.getNeuroNet();
+                assertEquals(5, net.GetLayers().size());
+                assertEquals(unit instanceof UnitPriest ? 44 : 39, net.GetLayers().get(0).GetSize());
+                assertEquals(unit.CreateSensors().size(), net.GetLayers().get(0).GetSize());
+                assertEquals(20, net.GetLayers().get(1).GetSize());
+                assertEquals(20, net.GetLayers().get(2).GetSize());
+                assertEquals(8, net.GetLayers().get(3).GetSize());
+                assertEquals(13, net.GetLayers().get(4).GetSize());
+                unitCount++;
+            }
+        }
+        assertEquals(50, unitCount);
+        assertTrue(core.ProduceUnits(world));
+    }
+
+    @Test
+    public void currentDonorsKeepLearnedWeightsAcrossGames() throws Exception
+    {
+        GameWorld sourceWorld = new GameWorld();
+        BuildingCore source = createCore(sourceWorld, "Donor", 1);
+        source.GetChampionNet(UnitSwordman.class).GetLayers().get(4).GetNeurons().get(0).SetBias(0.375);
+        sourceWorld.SaveBestNetworks();
+
+        GameWorld targetWorld = new GameWorld();
+        BuildingCore target = new BuildingCore(0, 0);
+        target.setFraction(new Fraction("Loaded", null));
+        targetWorld.AddUnit(target);
+        Method load = GameWorld.class.getDeclaredMethod("LoadSavedNeuroNets");
+        load.setAccessible(true);
+        load.invoke(targetWorld);
+
+        for (Class<? extends BattleUnitCommon> type : List.of(
+                UnitSwordman.class, UnitArcher.class, UnitShieldman.class, UnitPriest.class, UnitScout.class))
+        {
+            assertNotNull(target.GetChampionNet(type), "актуальный донор " + type + " должен загружаться");
+        }
+        NeuroNet loaded = target.GetChampionNet(UnitSwordman.class);
+        assertEquals(0.375, loaded.GetLayers().get(4).GetNeurons().get(0).GetBias(), 1e-9);
+        assertTrue(target.ProduceUnits(targetWorld));
+        assertEquals(0.375, target.GetChampionNet(UnitSwordman.class).GetLayers().get(4).GetNeurons().get(0).GetBias(), 1e-9);
     }
 
     @Test
