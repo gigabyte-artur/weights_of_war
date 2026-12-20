@@ -10,16 +10,15 @@ import static org.junit.jupiter.api.Assertions.*;
 // задаёт фитнесс-функция каждого типа юнитов.
 public class StuckPenaltyTest extends HeadlessGdxTest
 {
-    // Одна секунда застревания стоит STUCK_FIT_PER_SECOND фита.
     @Test
-    public void stuckSecondReducesFitness()
+    public void threeStuckSecondsCostTwoFitness()
     {
         TestUnit unit = new TestUnit(0, 0);
         unit.setFit(10);
 
-        unit.AccumulateStuck(1.0f);
+        unit.AccumulateStuck(3.0f);
 
-        assertEquals(10 - (int) BattleUnitCommon.STUCK_FIT_PER_SECOND, unit.getFit());
+        assertEquals(8, unit.getFit());
     }
 
     // Дробные секунды не теряются: остаток доживает до целого штрафа.
@@ -29,15 +28,19 @@ public class StuckPenaltyTest extends HeadlessGdxTest
         TestUnit unit = new TestUnit(0, 0);
         unit.setFit(10);
 
-        // Четверть секунды при ставке 2 фита/сек — половина штрафа за вызов.
-        unit.AccumulateStuck(0.25f);
-        assertEquals(10, unit.getFit(), "половина штрафа списывать ещё не за что");
+        for (int i = 0; i < 5; i++)
+        {
+            unit.AccumulateStuck(0.25f);
+            assertEquals(10, unit.getFit(), "до полутора секунд штраф ещё не списывается");
+        }
 
         unit.AccumulateStuck(0.25f);
-        assertEquals(9, unit.getFit(), "одна полная секунда должна стоить один штраф");
+        assertEquals(9, unit.getFit(), "полторы секунды должны стоить один штраф");
 
-        unit.AccumulateStuck(0.25f);
-        unit.AccumulateStuck(0.25f);
+        for (int i = 0; i < 6; i++)
+        {
+            unit.AccumulateStuck(0.25f);
+        }
         assertEquals(8, unit.getFit());
     }
 
@@ -77,6 +80,10 @@ public class StuckPenaltyTest extends HeadlessGdxTest
             unit.setFit(2);
             unit.IncreaseFit(5, BattleUnitCommon.FitType.STUCK_PENALTY);
             assertEquals(0, unit.getFit(), unit.GetClassName() + ": фитнесс ушёл в минус");
+
+            unit.setFit(10);
+            unit.AccumulateStuck(3.0f);
+            assertEquals(8, unit.getFit(), unit.GetClassName() + ": три секунды должны стоить два штрафа");
         }
     }
 
@@ -85,12 +92,12 @@ public class StuckPenaltyTest extends HeadlessGdxTest
     public void resetUnitStateClearsStuckAccount()
     {
         TestUnit unit = new TestUnit(0, 0);
-        unit.AccumulateStuck(0.25f);
+        unit.AccumulateStuck(1.25f);
         unit.ResetUnitState();
         assertEquals(0f, unit.getStuck(), "таймер застревания обязан обнулиться");
         unit.setFit(1);
 
-        unit.AccumulateStuck(0.25f);
+        unit.AccumulateStuck(0.5f);
 
         assertEquals(1, unit.getFit(), "остаток прошлого поколения применился к новому");
     }

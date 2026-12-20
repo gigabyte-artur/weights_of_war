@@ -32,7 +32,7 @@ public abstract class BattleUnitCommon extends BattleObject
     public final static float CRITICAL_HEALTH_FRACTION = 0.2f;  // Порог критического здоровья (менее 20% от максимума).
     public final static int KILL_FIT_BONUS = 100;              // Разовый бонус фитнесса за уничтожение вражеского юнита.
     public final static int CAPTURE_FIT_BONUS = 100;           // Разовый бонус фитнесса за захват золотой шахты.
-    public final static float STUCK_FIT_PER_SECOND = 2f;       // Штраф фитнесса за каждую секунду застревания.
+    public final static float STUCK_FIT_PER_SECOND = 2f / 3f;       // Штраф фитнесса за каждую секунду застревания.
     public final static float DECISION_INTERVAL_SEC = 0.25f;   // Минимальный интервал между решениями юнита, игровых секунд.
     // Число входов сети обычного юнита: базовый набор плюс блок назначения зданий.
     // Считается от наборов сенсоров, а не литералом: литерал молча обрезал бы новые входы.
