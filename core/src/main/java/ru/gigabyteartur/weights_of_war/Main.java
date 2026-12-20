@@ -112,6 +112,11 @@ public class Main extends ApplicationAdapter {
                     toggleDebugMode();
                     return true;
                 }
+                if (commandPanel.GetPauseBounds().contains(screenX, y)) {
+                    pressButton(commandPanel.GetPauseBounds());
+                    togglePause();
+                    return true;
+                }
                 if (commandPanel.GetChronicleBounds().contains(screenX, y)) {
                     pressButton(commandPanel.GetChronicleBounds());
                     neuroNetOverlay.Close();
@@ -171,6 +176,10 @@ public class Main extends ApplicationAdapter {
                     toggleDebugMode();
                     return true;
                 }
+                if (keycode == Input.Keys.P) {
+                    togglePause();
+                    return true;
+                }
                 if (keycode == Input.Keys.F12) {
                     saveScreenshot();
                     return true;
@@ -201,6 +210,14 @@ public class Main extends ApplicationAdapter {
     private void toggleDebugMode()
     {
         GameWorld.setDebugMode(!GameWorld.getDebugMode());
+    }
+
+    // Пауза останавливает симуляцию партии (GameWorld.Update), но не игру: камера,
+    // выбор отряда и приказы остаются живыми, а отданное на паузе исполнится, когда
+    // игрок снимет её.
+    private void togglePause()
+    {
+        world.setPaused(!world.isPaused());
     }
 
     // Снимок кадра в PNG (F12): оформление правят по картинке, а Read-скриншот окна
@@ -255,7 +272,7 @@ public class Main extends ApplicationAdapter {
         int eventCount = world.GetChronicle().GetEvents().size();
         commandPanel.Show(batch);
         commandPanel.ShowMinimap(batch, world, minimapVisibleWorld, selectedUnit);
-        commandPanel.ShowControls(batch, buttonPressed ? pressedButton : null, eventCount);
+        commandPanel.ShowControls(batch, buttonPressed ? pressedButton : null, eventCount, world.isPaused());
         commandPanel.ShowStandings(batch, world, delta);
         commandPanel.ShowSelection(batch, selectedUnit, world, buttonPressed ? pressedButton : null,
                 neuroNetOverlay.IsOpen());
@@ -265,6 +282,7 @@ public class Main extends ApplicationAdapter {
         // двойной ответ на один вопрос, и без того закрывает последние строки.
         if (!chronicleOverlay.IsOpen() && !neuroNetOverlay.IsOpen()) {
             drawGameOverBanner(batch);
+            drawPauseBanner(batch);
         }
         chronicleOverlay.Show(batch);
         neuroNetOverlay.Show(batch);
@@ -275,7 +293,9 @@ public class Main extends ApplicationAdapter {
     // разглядел расстановку.
     private void drawBattleBeginBanner(SpriteBatch batch)
     {
-        if (battleBeginTimer >= BATTLE_BEGIN_SECONDS || world.IsGameOver())
+        // Пауза важнее приветствия: два баннера в одной точке складываются в кашу,
+        // а «бой остановлен» нужно видеть сразу.
+        if (battleBeginTimer >= BATTLE_BEGIN_SECONDS || world.IsGameOver() || world.isPaused())
         {
             return;
         }
@@ -301,6 +321,18 @@ public class Main extends ApplicationAdapter {
         Fraction winner = world.GetWinner();
         Color accent = winner != null ? winner.getColor() : UiTheme.LABEL;
         drawBanner(batch, winnerTitle(), winnerSubtitle(), 1f, accent, 0f);
+    }
+
+    // Баннер паузы: состояние видно на арене, а не только на кнопке — игрок смотрит
+    // на застывший бой. Подпись отвечает на «зависла ли игра»: приказ на паузе
+    // принимается в очередь и догонит поле, когда паузу снимут.
+    private void drawPauseBanner(SpriteBatch batch)
+    {
+        if (!world.isPaused() || world.IsGameOver())
+        {
+            return;
+        }
+        drawBanner(batch, "Пауза", "Бой стоит, приказы исполнятся после", 1f, UiTheme.ACCENT, 0f);
     }
 
     private String winnerTitle()

@@ -137,6 +137,7 @@ public class GameWorld {
     private float gameSpeed = 1;                                            // Скорость игры.
     private boolean gameOver = false;                                       // Флаг завершения игры.
     private static boolean debugMode = false;                               // Режим отладки: отображение кругов обзора, линий атаки и лечения.
+    private boolean paused = false;                                         // Пауза симуляции: мир стоит, игра (камера, выбор, приказы) — нет.
     private Fraction winnerFraction = null;                                 // Победившая фракция.
     private int maxGenerations = 0;                                        // Лимит поколений на партию (0 = без лимита).
     private int lastStagnationGeneration = -1;                              // Поколение, на котором уже списывали долг застоя.
@@ -204,6 +205,18 @@ public class GameWorld {
     public static void setDebugMode(boolean debugMode)
     {
         GameWorld.debugMode = debugMode;
+    }
+
+    // Возвращает, остановлена ли симуляция этой партии.
+    public boolean isPaused()
+    {
+        return paused;
+    }
+
+    // Останавливает и возобновляет симуляцию партии.
+    public void setPaused(boolean paused)
+    {
+        this.paused = paused;
     }
 
     public int getWorldLeft()
@@ -1108,8 +1121,11 @@ public class GameWorld {
 
     public void Update()
     {
-        // Игра завершена — мир больше не обновляется.
-        if (gameOver)
+        // Игра завершена или поставлена на паузу — мир больше не обновляется. Пауза
+        // останавливает ровно симуляцию: камера, выбор и очередь приказов живут
+        // вне этого метода и продолжают работать, поэтому снятая пауза продолжает
+        // тот же бой, а не начинает новый.
+        if (gameOver || paused)
         {
             return;
         }

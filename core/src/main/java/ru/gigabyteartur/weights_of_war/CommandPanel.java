@@ -48,6 +48,12 @@ public class CommandPanel
     public final static float SECTION_GAP = 8f;                               // Зазор между секциями панели, px.
     public final static float STANDING_ROW = 21f;                             // Строка сводки по фракции, px.
 
+    // Ширина кнопки паузы: подпись «Пауза» занимает 61 px, ещё 16 px — поля кнопки
+    // (UiWidgets.button обрезает строку по bounds.width - 16). Остаток ряда, 188 px,
+    // оставляет «Летопись (1024)» (172 px подписи) целиком: многоточие в счётчике
+    // событий читается как обрезанный баг.
+    private final static float PAUSE_BUTTON_WIDTH = 78f;
+
     private final static float REBUILD_STANDINGS_PERIOD = 0.25f;              // Частота пересчёта сводки, сек.
     private final static float STAT_ROW = 24f;                                // Строка метрик выбранного объекта, px.
     private final static float HINT_ROW = 17f;                                // Строка подсказки, px.
@@ -74,12 +80,15 @@ public class CommandPanel
     private final static String NO_OWNER = "нейтральное";                      // Владелец здания, которое ещё не захвачено.
     private final static String NO_VALUE = "—";                               // Метрики нет: цель не выбрана, ядро разрушено.
 
-    // Подсказки заведомо короче ширины панели: многоточие в конце строки читается
-    // как «разработчик не померил».
+    // Подсказки короче ширины панели по замеру, а не «на глаз»: при шрифте 15 px в
+    // строку 256 px (панель минус поля карточки) прежняя «F1 — отладка, Esc —
+    // закрыть/выйти» не влезала и обрезалась многоточием, а оно читается как
+    // «разработчик не померил». Про F1 здесь не говорят: состояние отладки написано
+    // прямо на кнопке.
     private final static String[] HINTS = {
         "WASD, края, колесо — камера",
-        "ЛКМ — выбрать, ПКМ — приказ",
-        "F1 — отладка, Esc — закрыть/выйти"
+        "ЛКМ — выбор, ПКМ — приказ",
+        "Esc — закрыть, P — пауза"
     };
 
     // Классы юнитов, по которым ядро хранит чемпионов. Порядок строк таблицы
@@ -97,6 +106,7 @@ public class CommandPanel
     private final ArrayList<Standing> standings = new ArrayList<Standing>();  // Сводка по фракциям.
     private final Rectangle exitBounds = new Rectangle();
     private final Rectangle debugBounds = new Rectangle();
+    private final Rectangle pauseBounds = new Rectangle();
     private final Rectangle chronicleBounds = new Rectangle();
     private final Rectangle buttonsRect = new Rectangle();
     private final Rectangle standingsRect = new Rectangle();
@@ -135,6 +145,13 @@ public class CommandPanel
         return new Rectangle(debugBounds.x, debugBounds.y, debugBounds.width, debugBounds.height);
     }
 
+    // Прямоугольник кнопки «Пауза» — останавливает симуляцию боя, не выходя из игры.
+    public Rectangle GetPauseBounds()
+    {
+        layoutButtons();
+        return new Rectangle(pauseBounds.x, pauseBounds.y, pauseBounds.width, pauseBounds.height);
+    }
+
     // Прямоугольник кнопки «Летопись» — вызывает ленту событий поверх боя.
     public Rectangle GetChronicleBounds()
     {
@@ -154,9 +171,10 @@ public class CommandPanel
     }
 
     // Кнопки встают под мини-карту в два ряда: первый — выход и отладка, второй —
-    // летопись на всю ширину. Два этажа вместо трёх столбцов потому, что подпись
-    // «Летопись (128)» в столбец шириной с кнопку «Выход» не влезает, а многоточие
-    // в счётчике событий читается как обрезанный баг.
+    // пауза и летопись. Два этажа вместо трёх столбцов потому, что подписи
+    // «Отладка: выкл» и «Летопись (1024)» в узкий столбец не влезают, а многоточие
+    // в счётчике событий читается как обрезанный баг. Третий ряд отнял бы у карточки
+    // выбранного объекта 48 px, которых на 720p и без того нет.
     private void layoutButtons()
     {
         float y = GetBelowMinimapTop() - SECTION_GAP - BUTTON_HEIGHT;
@@ -167,7 +185,9 @@ public class CommandPanel
         debugBounds.set(PADDING + exitWidth + BUTTONS_GAP, y, width - exitWidth, BUTTON_HEIGHT);
 
         float secondRow = y - BUTTONS_GAP - BUTTON_HEIGHT;
-        chronicleBounds.set(PADDING, secondRow, width + BUTTONS_GAP, BUTTON_HEIGHT);
+        pauseBounds.set(PADDING, secondRow, PAUSE_BUTTON_WIDTH, BUTTON_HEIGHT);
+        chronicleBounds.set(PADDING + PAUSE_BUTTON_WIDTH + BUTTONS_GAP, secondRow,
+                width - PAUSE_BUTTON_WIDTH, BUTTON_HEIGHT);
         buttonsRect.set(PADDING, secondRow, GameWorld.COMMAND_PANEL_WIDTH - PADDING * 2f,
                 BUTTON_HEIGHT * 2f + BUTTONS_GAP);
     }
@@ -248,8 +268,10 @@ public class CommandPanel
 
     // Кнопки панели. pressedBounds — прямоугольник кнопки под нажатой левой кнопкой
     // мыши (null, если нигде): нажатие видно в тот же кадр, а не только по результату.
-    // eventCount — длина летописи: кнопка показывает, есть ли что читать.
-    public void ShowControls(SpriteBatch batch, Rectangle pressedBounds, int eventCount)
+    // eventCount — длина летописи: кнопка показывает, есть ли что читать. paused —
+    // стоит ли симуляция: слово на кнопке называет действие, а не состояние, поэтому
+    // состояние показывают цвет кнопки и баннер над ареной (см. Main).
+    public void ShowControls(SpriteBatch batch, Rectangle pressedBounds, int eventCount, boolean paused)
     {
         layoutButtons();
         float mouseX = Gdx.input.getX();
@@ -260,6 +282,9 @@ public class CommandPanel
         UiWidgets.button(batch, GameFonts.body(), debugBounds, DebugCaption(), mouseX, mouseY,
                 pressedBounds != null && pressedBounds.overlaps(debugBounds),
                 GameWorld.getDebugMode() ? UiTheme.HP_HIGH : UiTheme.LABEL);
+        UiWidgets.button(batch, GameFonts.body(), pauseBounds, "Пауза", mouseX, mouseY,
+                pressedBounds != null && pressedBounds.overlaps(pauseBounds),
+                paused ? UiTheme.ACCENT : UiTheme.LABEL);
         UiWidgets.button(batch, GameFonts.body(), chronicleBounds, ChronicleCaption(eventCount), mouseX, mouseY,
                 pressedBounds != null && pressedBounds.overlaps(chronicleBounds), UiTheme.STEEL);
     }

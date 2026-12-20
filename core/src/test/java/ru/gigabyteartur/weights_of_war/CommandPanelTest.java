@@ -222,11 +222,11 @@ public class CommandPanelTest extends HeadlessGdxTest
         assertEquals("Летопись (7)", CommandPanel.ChronicleCaption(7));
     }
 
-    // Новый ряд кнопок не наступает на соседние и не вылезает за панель: ряды
-    // растут вниз, и пересечение прямоугольников — ровно та ошибка вёрстки,
-    // которую иначе видно только глазами.
+    // Ряды кнопок не наступают на соседние и не вылезают за панель: ряды растут вниз,
+    // и пересечение прямоугольников — ровно та ошибка вёрстки, которую иначе видно
+    // только глазами.
     @Test
-    public void chronicleButtonTakesItsOwnRowInsidePanel()
+    public void chronicleRowStaysInsidePanelBelowTheFirstOne()
     {
         setScreenSize(1280, 720);
         CommandPanel panel = new CommandPanel();
@@ -237,5 +237,28 @@ public class CommandPanelTest extends HeadlessGdxTest
         assertFalse(chronicle.overlaps(panel.GetExitBounds()), "ряд не перекрыл «Выход»");
         assertFalse(chronicle.overlaps(panel.GetDebugBounds()), "ряд не перекрыл «Отладку»");
         assertTrue(chronicle.y < panel.GetDebugBounds().y, "второй ряд идёт под первым");
+    }
+
+    // «Пауза» встаёт в один ряд с «Летописью»: отдельный ряд стоил бы карточке
+    // выбранного объекта 48 px, которых на 720p и так нет. Делить надо так, чтобы
+    // ленте хватило места на четырёхзначный счётчик («Летопись (1024)» — 172 px
+    // подписи плюс 16 px полей кнопки), а кнопке — на своё слово.
+    @Test
+    public void pauseButtonSharesTheChronicleRowInsidePanel()
+    {
+        setScreenSize(1280, 720);
+        CommandPanel panel = new CommandPanel();
+        Rectangle pause = panel.GetPauseBounds();
+        Rectangle chronicle = panel.GetChronicleBounds();
+
+        assertTrue(pause.x >= 0f && pause.x + pause.width <= GameWorld.COMMAND_PANEL_WIDTH,
+                "кнопка внутри командной панели");
+        assertFalse(pause.overlaps(panel.GetExitBounds()), "ряд не перекрыл «Выход»");
+        assertFalse(pause.overlaps(panel.GetDebugBounds()), "ряд не перекрыл «Отладку»");
+        assertFalse(pause.overlaps(chronicle), "пауза не наступила на летопись");
+        assertEquals(pause.y, chronicle.y, 0.001f, "пауза и летопись стоят в одном ряду");
+        assertTrue(pause.x < chronicle.x, "пауза слева от летописи");
+        assertTrue(chronicle.width >= 188f, "ленте хватает места на счётчик, было " + chronicle.width);
+        assertTrue(pause.width >= 77f, "кнопке хватает места под «Пауза», было " + pause.width);
     }
 }
