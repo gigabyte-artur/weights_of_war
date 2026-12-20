@@ -160,10 +160,11 @@ public class NeutralBuildingDebugOverlayTest extends HeadlessGdxTest
         }
     }
 
-    // У шахты радиуса нет: её цель — ядро, которому течёт золото. Разрушенное или
-    // отсутствующее ядро линии не даёт (GoldEconomy: начислений нет).
+    // У шахты радиуса действия нет: её цель — ядро, которому течёт золото. Разрушенное или
+    // отсутствующее ядро линии не даёт (GoldEconomy: начислений нет). Единственный круг на
+    // шахте — обзор владельца, а не зона влияния.
     @Test
-    public void goldMineDrawsLineToOwningCoreAndNoRadius()
+    public void goldMineDrawsLineToOwningCoreAndOnlyVisionCircle()
     {
         BuildingGoldMine mine = mineAt(400, 400);
         mine.Capture(red);
@@ -173,7 +174,9 @@ public class NeutralBuildingDebugOverlayTest extends HeadlessGdxTest
         {
             GameWorld.setDebugMode(true);
             world.Show(batch);
-            assertFalse(hasCircleCenteredAt(batch, 440f, 440f), "у шахты нет зоны действия");
+            ArrayList<float[]> atMine = circlesCenteredAt(batch, 440f, 440f);
+            assertEquals(1, atMine.size(), "у шахты нет зоны действия");
+            assertEquals(BuildingCapturableNeutral.CAPTURED_SIGHT_RANGE * 2f, atMine.get(0)[2], 0.01f);
             assertTrue(batch.dashes.size() > 0, "золото течёт к ядру владельца");
         }
     }
@@ -216,6 +219,57 @@ public class NeutralBuildingDebugOverlayTest extends HeadlessGdxTest
         }
     }
 
+    // Обзор владельца рисуется той же заливкой, что и круг обзора юнита: «видимость» на
+    // карте должна читаться одним знаком, а не двумя похожими. Нейтральное здание обзора
+    // не имеет (CapturedBuildingVisionTest), поэтому и круга нет.
+    @Test
+    public void capturedBuildingDrawsVisionCircleWithUnitVisibilityFill()
+    {
+        UnitSwordman scout = enemyAt(300, 600, red);
+        BuildingBallista ballista = ballistaAt(0, 0);
+        ballista.Capture(red);
+        GameWorld world = worldOf(coreAt(0, 300, red), scout, ballista);
+        int vision = BuildingCapturableNeutral.CAPTURED_SIGHT_RANGE;
+
+        try (RecordingBatch batch = new RecordingBatch())
+        {
+            GameWorld.setDebugMode(true);
+            world.Show(batch);
+
+            float[] unitFill = circleColor(batch, 312.5f, 612.5f, UnitSwordman.DEFAULT_SIGHT_RANGE * 2f);
+            float[] buildingFill = circleColor(batch, 40f, 40f, vision * 2f);
+            assertNotNull(unitFill, "круг обзора юнита нарисован");
+            assertNotNull(buildingFill, "круг обзора захваченного здания нарисован");
+            assertArrayEquals(unitFill, buildingFill, 0.0001f,
+                    "обзор здания залит так же, как обзор юнита");
+
+            batch.reset();
+            GameWorld.setDebugMode(false);
+            world.Show(batch);
+            assertNull(circleColor(batch, 40f, 40f, vision * 2f), "вне отладки круг обзора не рисуется");
+        }
+    }
+
+    @Test
+    public void neutralBuildingDrawsNoVisionCircle()
+    {
+        BuildingBallista ballista = ballistaAt(0, 0);
+        GameWorld world = worldOf(coreAt(0, 300, red), ballista);
+
+        try (RecordingBatch batch = new RecordingBatch())
+        {
+            GameWorld.setDebugMode(true);
+            world.Show(batch);
+            assertEquals(0, ballista.getSightRange(), "нейтральное здание слепо");
+            assertNull(circleColor(batch, 40f, 40f,
+                    BuildingCapturableNeutral.CAPTURED_SIGHT_RANGE * 2f),
+                    "обзора нет — круга нет");
+            assertTrue(hasCircle(batch, 40f - BuildingBallista.ATTACK_RANGE,
+                    40f - BuildingBallista.ATTACK_RANGE, BuildingBallista.ATTACK_RANGE * 2f),
+                    "зона обстрела остаётся — она свойство здания, а не владельца");
+        }
+    }
+
     // Один выстрел: 11 тиков скорости 6 — это чуть больше игровой секунды ATTACK_INTERVAL.
     private void shootOnce(BuildingBallista ballista, GameWorld world)
     {
@@ -252,6 +306,37 @@ public class NeutralBuildingDebugOverlayTest extends HeadlessGdxTest
             }
         }
         return false;
+    }
+
+    // Все круги радиуса вокруг точки: спрайт здания рисуется в углу, а не вокруг центра,
+    // поэтому попасть сюда может только отладочная зона.
+    private ArrayList<float[]> circlesCenteredAt(RecordingBatch batch, float centerX, float centerY)
+    {
+        ArrayList<float[]> found = new ArrayList<>();
+        for (float[] circle : batch.circles)
+        {
+            if (Math.abs(circle[0] + circle[2] / 2f - centerX) < 0.01f
+                    && Math.abs(circle[1] + circle[2] / 2f - centerY) < 0.01f)
+            {
+                found.add(circle);
+            }
+        }
+        return found;
+    }
+
+    // Цвет заливки круга заданного диаметра вокруг точки (null, такого круга нет).
+    private float[] circleColor(RecordingBatch batch, float centerX, float centerY, float diameter)
+    {
+        for (float[] circle : batch.circles)
+        {
+            if (Math.abs(circle[0] + circle[2] / 2f - centerX) < 0.01f
+                    && Math.abs(circle[1] + circle[2] / 2f - centerY) < 0.01f
+                    && Math.abs(circle[2] - diameter) < 0.01f)
+            {
+                return new float[]{circle[4], circle[5], circle[6], circle[7]};
+            }
+        }
+        return null;
     }
 
     private UnitSwordman enemyAt(int x, int y, Fraction fraction)
@@ -340,7 +425,9 @@ public class NeutralBuildingDebugOverlayTest extends HeadlessGdxTest
         {
             if (width >= CIRCLE_MIN_SIZE && width == height)
             {
-                circles.add(new float[]{x, y, width, height});
+                Color color = getColor();
+                circles.add(new float[]{x, y, width, height,
+                        color.r, color.g, color.b, color.a});
             }
         }
 

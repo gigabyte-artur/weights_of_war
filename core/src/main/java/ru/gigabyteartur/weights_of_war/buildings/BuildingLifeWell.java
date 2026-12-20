@@ -111,7 +111,5 @@ public class BuildingLifeWell extends BuildingCapturableNeutral
         setWidthHeight(DEFAULT_WIDTH, DEFAULT_HEIGHT);
         setMaxHealth(DEFAULT_MAX_HEALTH);
         setInitialHealth(DEFAULT_MAX_HEALTH);
-        // Обзор не задаётся, как у шахты: нейтральная фракция колодца делит туман войны
-        // с варварскими ядрами, поэтому лишние 250 px видимости достались бы варварам.
     }
 }

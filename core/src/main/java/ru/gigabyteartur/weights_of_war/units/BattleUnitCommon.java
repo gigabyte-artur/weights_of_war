@@ -1021,15 +1021,6 @@ public abstract class BattleUnitCommon extends BattleObject
         DrawDottedLineTo(batch, ((CommandAttackTarget) current).getTarget(), Color.RED);
     }
 
-    // Отрисовка круга видимости с прозрачностью 5%.
-    public void DrawVisibilityCircle(SpriteBatch batch)
-    {
-        DrawRadiusCircle(batch, getSightRange(), VISIBILITY_FILL);
-    }
-
-    // Заливка круга обзора: белый на 5%, чтобы зона не затеняла спрайты под ней.
-    private final static Color VISIBILITY_FILL = new Color(1f, 1f, 1f, 0.05f);
-
     // Цвет фона класса юнита (для наглядного различия классов).
     public abstract Color GetClassColor();
 

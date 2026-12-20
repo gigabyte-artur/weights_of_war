@@ -240,12 +240,15 @@ public class GameWorld {
             {
                 ((BattleUnitCommon) unit).DrawVisibilityCircle(batch);
             }
-            // Нейтральные здания показывают свою зону и цель: без этого радиус 250
-            // неотличим от радиуса 500, а «кого бьёт баллиста» видно лишь в панели
-            // выбранного здания.
+            // Нейтральные здания показывают обзор владельца и свою зону действия: без этого
+            // радиус 250 неотличим от радиуса 500, а «кого бьёт баллиста» видно лишь в панели
+            // выбранного здания. Обзор рисуется под зоной и только когда он есть — у
+            // нейтрального здания sightRange 0, и на карте не появляется ничего.
             if (debugMode && unit instanceof BuildingCapturableNeutral)
             {
-                ((BuildingCapturableNeutral) unit).DrawDebugOverlay(batch, this);
+                BuildingCapturableNeutral building = (BuildingCapturableNeutral) unit;
+                building.DrawVisibilityCircle(batch);
+                building.DrawDebugOverlay(batch, this);
             }
 
             unit.Show(batch);

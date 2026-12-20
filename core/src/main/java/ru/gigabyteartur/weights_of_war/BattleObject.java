@@ -33,6 +33,8 @@ public abstract class BattleObject extends PlacedObject
     private final static Color tmpFill = new Color();
     private final static Color tmpTint = new Color();
     private final static Color WHITE = new Color(1f, 1f, 1f, 1f);
+    // Заливка круга обзора: белый на 5%, чтобы зона не затеняла спрайты под ней.
+    private final static Color VISIBILITY_FILL = new Color(1f, 1f, 1f, 0.05f);
 
     public BattleObject()
     {
@@ -235,6 +237,12 @@ public abstract class BattleObject extends PlacedObject
         batch.setColor(color);
         batch.draw(getRadiusCircle(), centerX - radius, centerY - radius, diameter, diameter);
         batch.setColor(WHITE);
+    }
+
+    // Круг обзора объекта в отладке: у объекта без обзора (sightRange 0) не рисуется ничего.
+    public void DrawVisibilityCircle(SpriteBatch batch)
+    {
+        DrawRadiusCircle(batch, getSightRange(), VISIBILITY_FILL);
     }
 
     // Рисует пунктирную линию от центра объекта к центру цели заданным цветом.

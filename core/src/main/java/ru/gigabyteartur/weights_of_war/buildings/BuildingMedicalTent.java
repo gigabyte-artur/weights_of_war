@@ -45,7 +45,5 @@ public class BuildingMedicalTent extends BuildingCapturableNeutral
         setWidthHeight(DEFAULT_WIDTH, DEFAULT_HEIGHT);
         setMaxHealth(DEFAULT_MAX_HEALTH);
         setInitialHealth(DEFAULT_MAX_HEALTH);
-        // Обзор не задаётся, как у шахты: нейтральная фракция палатки делит туман войны
-        // с варварскими ядрами, поэтому заданный обзор достался бы и варварам.
     }
 }

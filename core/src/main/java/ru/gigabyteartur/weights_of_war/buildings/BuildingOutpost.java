@@ -43,7 +43,5 @@ public class BuildingOutpost extends BuildingCapturableNeutral
         setWidthHeight(DEFAULT_WIDTH, DEFAULT_HEIGHT);
         setMaxHealth(DEFAULT_MAX_HEALTH);
         setInitialHealth(DEFAULT_MAX_HEALTH);
-        // Обзор не задаётся, как у шахты и палатки: нейтральная фракция аванпоста делит
-        // туман войны с варварскими ядрами, поэтому заданный обзор достался бы и варварам.
     }
 }

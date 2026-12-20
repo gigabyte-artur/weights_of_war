@@ -45,7 +45,5 @@ public class BuildingEngineersWorkshop extends BuildingCapturableNeutral
         setWidthHeight(DEFAULT_WIDTH, DEFAULT_HEIGHT);
         setMaxHealth(DEFAULT_MAX_HEALTH);
         setInitialHealth(DEFAULT_MAX_HEALTH);
-        // Обзор не задаётся, как у шахты и палатки: нейтральная фракция мастерской делит
-        // туман войны с варварскими ядрами, поэтому заданный обзор достался бы и варварам.
     }
 }

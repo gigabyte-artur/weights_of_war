@@ -132,7 +132,5 @@ public class BuildingBallista extends BuildingCapturableNeutral
         setWidthHeight(DEFAULT_WIDTH, DEFAULT_HEIGHT);
         setMaxHealth(DEFAULT_MAX_HEALTH);
         setInitialHealth(DEFAULT_MAX_HEALTH);
-        // Обзор не задаётся, как у шахты: нейтральная фракция баллисты делит туман войны
-        // с варварскими ядрами, поэтому лишняя видимость досталась бы варварам.
     }
 }

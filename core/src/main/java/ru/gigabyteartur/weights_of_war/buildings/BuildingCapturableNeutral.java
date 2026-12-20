@@ -14,6 +14,9 @@ import ru.gigabyteartur.weights_of_war.ui.UiTheme;
 public abstract class BuildingCapturableNeutral extends BattleBuildingCommon
 {
     public final static float CAPTURE_PROTECTION_TIME = 30f; // Неуязвимость после захвата, игровых секунд.
+    // Обзор нового владельца, px. Один на все захватываемые здания: награда за штурм не
+    // должна требовать баланса шести отдельных чисел. Между юнитовым 150 и башенным 300.
+    public final static int CAPTURED_SIGHT_RANGE = 250;
     // Заливка круга радиуса слабее юнитовой: зданий на карте мало, и их зоны должны
     // читаться сразу, но не спорить со спрайтами и полосками здоровья.
     private final static float RADIUS_FILL_ALPHA = 0.12f;
@@ -48,9 +51,9 @@ public abstract class BuildingCapturableNeutral extends BattleBuildingCommon
         }
     }
 
-    // Захват: здание переходит к фракции атакующего и встаёт с полным здоровьем.
-    // Возвращает false, если захватчику не принадлежит сторона (фракции нет) —
-    // тогда здание остаётся нейтральным и разрушение не происходит.
+    // Захват: здание переходит к фракции атакующего, встаёт с полным здоровьем и даёт
+    // владельцу обзор своей окрестности. Возвращает false, если захватчику не принадлежит
+    // сторона (фракции нет) — тогда здание остаётся нейтральным и разрушение не происходит.
     public boolean Capture(Fraction captor)
     {
         if (captor == null || captor == GameWorld.NEUTRAL_FRACTION)
@@ -59,6 +62,12 @@ public abstract class BuildingCapturableNeutral extends BattleBuildingCommon
         }
         setFraction(captor);
         setHealth(getMaxHealth());
+        // Обзор включается здесь, а не в конструкторе: нейтральное здание носит
+        // NEUTRAL_FRACTION — ту же фракцию, что лагеря варваров, — и зрение досталось бы
+        // стороне, у которой на карте нет ни одного юнита. При перехвате радиус тот же,
+        // а прежний хозяин слепнет сам: здание уходит из его сетки видимости вместе с
+        // фракцией (FogOfWar.FindAllyObjects).
+        setSightRange(CAPTURED_SIGHT_RANGE);
         // Новый владелец получает отсрочку: здание неуязвимо, пока штурмующие
         // не дождутся конца защиты.
         protectionTimer = CAPTURE_PROTECTION_TIME;
