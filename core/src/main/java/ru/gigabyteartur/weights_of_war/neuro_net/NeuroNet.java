@@ -261,7 +261,9 @@ public class NeuroNet
                 {
                     Neuron source = axon.GetSource();
                     double weight = axon.GetWeight();
-                    sum += ReadSourceSignal(source, layerIdx, previous_signals, neuron_layer_index) * weight;
+                    double signal = ReadSourceSignal(source, layerIdx, previous_signals, neuron_layer_index) * weight;
+                    axon.SetSignal(signal);
+                    sum += signal;
                 }
 
                 // Применяем функцию активации tanh

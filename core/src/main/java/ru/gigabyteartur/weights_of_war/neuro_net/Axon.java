@@ -5,6 +5,17 @@ public class Axon
 {
     private Neuron source = new Neuron();
     private double weight;
+    private double signal;
+
+    public double GetSignal()
+    {
+        return signal;
+    }
+
+    void SetSignal(double signal)
+    {
+        this.signal = signal;
+    }
 
     //  Устанавливает екущему нейрону связь с нейроном neuron_in с весом weight_in.
     public void Set(Neuron neuron_in, double weight_in)

@@ -24,6 +24,7 @@ import java.io.File;
 import ru.gigabyteartur.weights_of_war.ui.ChronicleOverlay;
 import ru.gigabyteartur.weights_of_war.ui.Effects;
 import ru.gigabyteartur.weights_of_war.ui.GameFonts;
+import ru.gigabyteartur.weights_of_war.ui.NeuroNetOverlay;
 import ru.gigabyteartur.weights_of_war.ui.UiTheme;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 import ru.gigabyteartur.weights_of_war.units.UnitPriest;
@@ -43,6 +44,7 @@ public class Main extends ApplicationAdapter {
     private GameWorld world;
     private CommandPanel commandPanel;
     private ChronicleOverlay chronicleOverlay;
+    private final NeuroNetOverlay neuroNetOverlay = new NeuroNetOverlay();
     private boolean gameOverAnnounced = false;
     private Texture grassTexture;
     private BattleObject selectedUnit;
@@ -91,6 +93,10 @@ public class Main extends ApplicationAdapter {
             @Override
             public boolean touchDown(int screenX, int screenY, int pointer, int button) {
                 float y = Gdx.graphics.getHeight() - screenY;
+                neuroNetOverlay.UpdateSelection(selectedUnit);
+                if (neuroNetOverlay.HandleClick(screenX, y)) {
+                    return true;
+                }
                 // Открытое окно летописи забирает клик себе только внутри своей
                 // плашки: мимо неё игра продолжает слушать выбор отряда и приказы.
                 if (chronicleOverlay.HandleClick(screenX, y)) {
@@ -108,7 +114,15 @@ public class Main extends ApplicationAdapter {
                 }
                 if (commandPanel.GetChronicleBounds().contains(screenX, y)) {
                     pressButton(commandPanel.GetChronicleBounds());
+                    neuroNetOverlay.Close();
                     chronicleOverlay.Toggle();
+                    return true;
+                }
+                Rectangle networkButton = commandPanel.GetNeuroNetBounds(selectedUnit);
+                if (button == Input.Buttons.LEFT && networkButton != null && networkButton.contains(screenX, y)) {
+                    pressButton(networkButton);
+                    chronicleOverlay.HandleKey(Input.Keys.ESCAPE);
+                    neuroNetOverlay.Toggle(selectedUnit);
                     return true;
                 }
                 // Клик по командной панели — не область боя.
@@ -142,6 +156,9 @@ public class Main extends ApplicationAdapter {
             @Override
             public boolean keyDown(int keycode) {
                 if (keycode == Input.Keys.ESCAPE) {
+                    if (neuroNetOverlay.HandleKey(keycode)) {
+                        return true;
+                    }
                     // Открытая лента съедает Esc: первое нажатие закрывает окно,
                     // и только следующее выходит из игры.
                     if (chronicleOverlay.HandleKey(keycode)) {
@@ -164,9 +181,14 @@ public class Main extends ApplicationAdapter {
                 }
                 return false;
             }
+
+            @Override
+            public boolean scrolled(float amountX, float amountY) {
+                return neuroNetOverlay.Contains(Gdx.input.getX(), Gdx.graphics.getHeight() - Gdx.input.getY());
+            }
         };
 
-        Gdx.input.setInputProcessor(new InputMultiplexer(cameraController, selectionAdapter));
+        Gdx.input.setInputProcessor(new InputMultiplexer(selectionAdapter, cameraController));
     }
 
     // Запоминает нажатую кнопку, чтобы панель показала состояние «утоплена» в этом же кадре.
@@ -203,6 +225,7 @@ public class Main extends ApplicationAdapter {
         float delta = Gdx.graphics.getDeltaTime();
         battleBeginTimer += delta;
         world.Update();
+        neuroNetOverlay.UpdateSelection(selectedUnit);
         cameraController.update(delta);
         Effects.update(delta);
         chronicleOverlay.Update(delta);
@@ -234,15 +257,17 @@ public class Main extends ApplicationAdapter {
         commandPanel.ShowMinimap(batch, world, minimapVisibleWorld, selectedUnit);
         commandPanel.ShowControls(batch, buttonPressed ? pressedButton : null, eventCount);
         commandPanel.ShowStandings(batch, world, delta);
-        commandPanel.ShowSelection(batch, selectedUnit, world);
+        commandPanel.ShowSelection(batch, selectedUnit, world, buttonPressed ? pressedButton : null,
+                neuroNetOverlay.IsOpen());
         commandPanel.ShowHints(batch);
         drawBattleBeginBanner(batch);
         // Баннер итога уступает место ленте: на открытой летописи он читается как
         // двойной ответ на один вопрос, и без того закрывает последние строки.
-        if (!chronicleOverlay.IsOpen()) {
+        if (!chronicleOverlay.IsOpen() && !neuroNetOverlay.IsOpen()) {
             drawGameOverBanner(batch);
         }
         chronicleOverlay.Show(batch);
+        neuroNetOverlay.Show(batch);
         batch.end();
     }
 

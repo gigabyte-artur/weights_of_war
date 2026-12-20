@@ -56,6 +56,47 @@ public class NeuroNetTest
     }
 
     @Test
+    public void axonKeepsActualWeightedSignalUntilNextCalculation()
+    {
+        NeuroNet net = new NeuroNet();
+        net.GenerateAddLayer(1, true, false);
+        net.GenerateAddLayer(1, false, true);
+        net.Compile();
+        Neuron input = net.GetLayers().get(0).GetNeurons().get(0);
+        Axon axon = net.GetLayers().get(1).GetNeurons().get(0).GetAxons().get(0);
+        axon.SetWeight(-2.0);
+        input.SetSignal(0.25);
+
+        net.CalcSignals();
+        assertEquals(-0.5, axon.GetSignal(), 1e-9);
+        input.SetSignal(0.75);
+        assertEquals(-0.5, axon.GetSignal(), 1e-9);
+        net.CalcSignals();
+        assertEquals(-1.5, axon.GetSignal(), 1e-9);
+    }
+
+    @Test
+    public void recurrentAxonKeepsPreviousOutputContribution()
+    {
+        NeuroNet net = new NeuroNet();
+        net.GenerateAddLayer(1, true, false);
+        net.GenerateAddLayer(1, false, true);
+        net.AddMemoryLayer(1);
+        net.Compile();
+        Neuron output = net.GetLayers().get(2).GetNeurons().get(0);
+        Neuron memory = net.GetLayers().get(1).GetNeurons().get(0);
+        Axon feedback = memory.GetAxons().get(0);
+        feedback.SetWeight(2.0);
+        output.SetSignal(0.3);
+
+        net.CalcSignals();
+        assertEquals(0.6, feedback.GetSignal(), 1e-9);
+        assertEquals(0.0, output.GetSignal(), 1e-9);
+        net.CalcSignals();
+        assertEquals(0.0, feedback.GetSignal(), 1e-9);
+    }
+
+    @Test
     public void calcSignalsIncludesBias()
     {
         NeuroNet net = new NeuroNet();

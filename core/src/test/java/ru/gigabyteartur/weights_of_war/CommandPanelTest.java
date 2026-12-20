@@ -25,6 +25,25 @@ public class CommandPanelTest extends HeadlessGdxTest
         return unit;
     }
 
+    @Test
+    public void networkButtonOnlyExistsForLivingUnitWithNetwork()
+    {
+        setScreenSize(1280, 720);
+        CommandPanel panel = new CommandPanel();
+        BattleUnitCommon unit = new TestUnit(0, 0);
+        assertNull(panel.GetNeuroNetBounds(null));
+        assertNull(panel.GetNeuroNetBounds(unit));
+        assertNull(panel.GetNeuroNetBounds(new BuildingGoldMine(0, 0)));
+        unit.setNeuroNet(BattleUnitCommon.CreateNeuroNetUnit());
+        Rectangle button = panel.GetNeuroNetBounds(unit);
+        assertNotNull(button);
+        assertTrue(button.x >= 0 && button.x + button.width <= GameWorld.COMMAND_PANEL_WIDTH);
+        assertTrue(button.y >= 0 && button.y + button.height <= 720);
+        assertFalse(button.overlaps(panel.GetChronicleBounds()));
+        unit.setHealth(0);
+        assertNull(panel.GetNeuroNetBounds(unit));
+    }
+
     // Фракция в команде: рядом со строкой «Фракция» появляется строка «Команда».
     @Test
     public void panelShowsFactionAndItsTeam()

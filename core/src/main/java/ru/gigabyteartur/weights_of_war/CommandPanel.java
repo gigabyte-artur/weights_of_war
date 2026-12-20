@@ -24,6 +24,7 @@ import ru.gigabyteartur.weights_of_war.buildings.BuildingOutpost;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingTower;
 import ru.gigabyteartur.weights_of_war.commands.CommandUnit;
 import ru.gigabyteartur.weights_of_war.ui.GameFonts;
+import ru.gigabyteartur.weights_of_war.ui.NeuroNetOverlay;
 import ru.gigabyteartur.weights_of_war.ui.UiTheme;
 import ru.gigabyteartur.weights_of_war.ui.UiWidgets;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
@@ -139,6 +140,17 @@ public class CommandPanel
     {
         layoutButtons();
         return new Rectangle(chronicleBounds.x, chronicleBounds.y, chronicleBounds.width, chronicleBounds.height);
+    }
+
+    public Rectangle GetNeuroNetBounds(BattleObject selected)
+    {
+        if (!NeuroNetOverlay.IsAvailable(selected))
+        {
+            return null;
+        }
+        layoutInfo();
+        return new Rectangle(infoRect.x + 8f, infoRect.y + infoRect.height - BUTTON_HEIGHT - 8f,
+                infoRect.width - 16f, BUTTON_HEIGHT);
     }
 
     // Кнопки встают под мини-карту в два ряда: первый — выход и отладка, второй —
@@ -361,7 +373,8 @@ public class CommandPanel
     }
 
     // Карточка выбранного объекта.
-    public void ShowSelection(SpriteBatch batch, BattleObject selected, GameWorld world)
+    public void ShowSelection(SpriteBatch batch, BattleObject selected, GameWorld world,
+                              Rectangle pressedBounds, boolean networkOpen)
     {
         layoutInfo();
         // Полоса целиком, а не «по содержимому»: структура панели не должна прыгать
@@ -374,6 +387,19 @@ public class CommandPanel
         {
             drawEmptyInspector(batch);
             return;
+        }
+
+        Rectangle networkButton = GetNeuroNetBounds(selected);
+        if (networkButton != null)
+        {
+            UiWidgets.button(batch, GameFonts.body(), networkButton,
+                    networkOpen ? "Нейросеть: открыта" : "Нейросеть", Gdx.input.getX(),
+                    Gdx.graphics.getHeight() - Gdx.input.getY(),
+                    pressedBounds != null && pressedBounds.overlaps(networkButton), UiTheme.STEEL);
+            if (infoRect.height < BUTTON_HEIGHT + INSPECTOR_FOOTER + 100f)
+            {
+                return;
+            }
         }
 
         float contentBottom;
@@ -610,6 +636,10 @@ public class CommandPanel
         BitmapFont title = GameFonts.title();
         BitmapFont small = GameFonts.small();
         float top = infoRect.y + infoRect.height - 24f;
+        if (NeuroNetOverlay.IsAvailable(object))
+        {
+            top -= BUTTON_HEIGHT + SECTION_GAP;
+        }
         String name = ClassName(object);
 
         // Значок фракции живёт на строке под заголовком, поэтому заголовок занимает
