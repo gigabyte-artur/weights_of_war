@@ -440,7 +440,7 @@ public class GameWorldTest extends HeadlessGdxTest
         randomWorld.InitTeams(true, new java.util.Random(42));
 
         ArrayList<BuildingCore> cores = aliveCores(randomWorld);
-        assertEquals(GameWorld.TEAM_CORE_SPECS.size(), cores.size());
+        assertEquals(GameWorld.TEAM_CORE_COUNT, cores.size());
         for (BuildingCore core : cores)
         {
             assertTrue(core.getX() >= 0 && core.getY() >= 0);
@@ -501,6 +501,26 @@ public class GameWorldTest extends HeadlessGdxTest
         b.InitTeams();
 
         assertNotEquals(CenterPoints(a), CenterPoints(b), "два старта мира — две разные раскладки ядер");
+    }
+
+    // Эксперимент со скученностью: стартовых ядер четыре вместо десяти — у разведчика
+    // меньше союзников в радиусе зрения, а нейтральных зданий на фракцию больше.
+    @Test
+    public void teamLayoutStartsWithFourCores()
+    {
+        GameWorld small = new GameWorld();
+        small.InitTeams(true, new java.util.Random(11));
+
+        assertEquals(GameWorld.TEAM_CORE_COUNT, aliveCores(small).size());
+        assertEquals(4, GameWorld.TEAM_CORE_COUNT);
+    }
+
+    // Окно респавна лагеря варваров поднято в 1.5 раза: новый фронт открывается реже.
+    @Test
+    public void campRespawnWindowRaisedByHalf()
+    {
+        assertEquals(270f, GameWorld.CAMP_SPAWN_MIN_SECONDS, 0.001f);
+        assertEquals(630f, GameWorld.CAMP_SPAWN_MAX_SECONDS, 0.001f);
     }
 
     private ArrayList<BuildingCore> aliveCores(GameWorld world)

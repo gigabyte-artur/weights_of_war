@@ -201,7 +201,7 @@ public class BuildingBarbarianCampTest extends HeadlessGdxTest
             world.UpdateBarbarianCamps();
         }
 
-        assertTrue(countCamps(world) >= 1, "за семь игровых минут лагерь должен появиться");
+        assertTrue(countCamps(world) >= 1, "за максимальный интервал респавна лагерь должен появиться");
         for (PlacedObject object : world.GetUnits())
         {
             if (object instanceof BuildingBarbarianCamp)

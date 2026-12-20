@@ -84,8 +84,8 @@ public class GameWorld {
     private final static int GOLD_MINE_GRID_STEP = 100;
     // Интервал спавна лагеря варваров в игровых секундах: после каждого спавна
     // бросается новый интервал от CAMP_SPAWN_MIN_SECONDS до CAMP_SPAWN_MAX_SECONDS.
-    public final static float CAMP_SPAWN_MIN_SECONDS = 180f;                 // 3 игровые минуты.
-    public final static float CAMP_SPAWN_MAX_SECONDS = 420f;                 // 7 игровых минут.
+    public final static float CAMP_SPAWN_MIN_SECONDS = 270f;                 // 4.5 игровые минуты.
+    public final static float CAMP_SPAWN_MAX_SECONDS = 630f;                 // 10.5 игровых минут.
     // Лагерь ставится не ближе этого расстояния между центрами к любому зданию, px.
     public final static int CAMP_BUILDING_DISTANCE = 500;
     // Имя фракции, которую получает ядро, выросшее из лагеря.
@@ -305,6 +305,11 @@ public class GameWorld {
         new CoreSpec("Magenta", new Team("Magenta"), Color.MAGENTA, 1f, 1f)
     );
 
+    // Сколько ядер участвуют в бою. Четыре вместо десяти: меньше союзников в радиусе
+    // зрения разведчика (его пассивный доход падает как 1/1.5^n) и больше нейтральных
+    // зданий на фракцию.
+    public final static int TEAM_CORE_COUNT = 4;
+
     // Прежний мир из четырёх фракций без команд — обратная совместимость с тестами.
     private final static List<CoreSpec> LEGACY_CORE_SPECS = Arrays.asList(
         new CoreSpec("Red", null, Color.RED, 1f, 1f),
@@ -319,7 +324,7 @@ public class GameWorld {
         InitWorld(LEGACY_CORE_SPECS);
     }
 
-    // Инициализация мира с 10 ядрами и 10 командами (механизм команд).
+    // Инициализация мира с TEAM_CORE_COUNT ядрами и командами (механизм команд).
     // Ядра расставляются случайно: сети не должны запоминать направление от игре к игре.
     // Все ядра обучающиеся — вписанная стратегия выключена (SCRIPTED_STRATEGY_ENABLED).
     public void InitTeams()
@@ -331,7 +336,7 @@ public class GameWorld {
     // раскладка из CoreSpec, random — зерно для воспроизводимой раскладки (тесты).
     public void InitTeams(boolean randomCores, Random random)
     {
-        InitWorld(TEAM_CORE_SPECS, randomCores, random);
+        InitWorld(TEAM_CORE_SPECS.subList(0, TEAM_CORE_COUNT), randomCores, random);
     }
 
     // Инициализация мира из четырёх фракций без команд (старое поведение, фиксированные углы).

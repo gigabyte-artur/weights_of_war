@@ -431,10 +431,10 @@ public class TeamsTest extends HeadlessGdxTest
         return core;
     }
 
-    // --- InitTeams: 10 ядер / 10 команд, все обучающиеся ---
+    // --- InitTeams: TEAM_CORE_COUNT ядер, по команде на фракцию, все обучающиеся ---
 
     @Test
-    public void initTeamsCreatesTenCoresTenTeamsNoneScripted()
+    public void initTeamsCreatesTeamCoresAndTeamsNoneScripted()
     {
         GameWorld world = new GameWorld();
         world.InitTeams();
@@ -458,8 +458,8 @@ public class TeamsTest extends HeadlessGdxTest
                 }
             }
         }
-        assertEquals(10, cores, "должно быть 10 ядер");
-        assertEquals(10, teams.size(), "у каждой фракции своя команда");
+        assertEquals(GameWorld.TEAM_CORE_COUNT, cores, "ядер ровно TEAM_CORE_COUNT");
+        assertEquals(GameWorld.TEAM_CORE_COUNT, teams.size(), "у каждой фракции своя команда");
         assertEquals(0, scriptedCores, "вписанная стратегия выключена — все ядра учатся");
     }
 
@@ -517,10 +517,10 @@ public class TeamsTest extends HeadlessGdxTest
                 "в файл должна уйти сеть ядра команды-победителя");
     }
 
-    // --- headless-прогон на 10 ядрах / 10 командах ---
+    // --- headless-прогон на боевой раскладке (TEAM_CORE_COUNT ядер) ---
 
     @Test
-    public void headlessProbeTenCoresAlliesDoNotAttack()
+    public void headlessProbeTeamLayoutAlliesDoNotAttack()
     {
         Gdx.graphics = fixedGraphics(1f / 60f, 1280, 720);
 
@@ -551,8 +551,8 @@ public class TeamsTest extends HeadlessGdxTest
                 + " maxGen=" + maxGen + " frames=" + frames + " gameOver=" + world.IsGameOver()
                 + " sameTeamAttack=" + sameTeamAttack);
 
-        assertEquals(10, cores, "должно быть 10 ядер");
-        assertEquals(10, teams, "у каждой фракции своя команда");
+        assertEquals(GameWorld.TEAM_CORE_COUNT, cores, "ядер ровно TEAM_CORE_COUNT");
+        assertEquals(GameWorld.TEAM_CORE_COUNT, teams, "у каждой фракции своя команда");
         assertEquals(0, scriptedCores, "вписанная стратегия выключена");
         // Союзников в боевой раскладке больше нет, поэтому проверка ниже — страж,
         // а не сценарий: поведение союзников одной команды покрыто тестами с вручную
