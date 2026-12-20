@@ -65,7 +65,7 @@ public class CommandThink extends CommandUnit
     // Выходной слой плотный и не может пропустить индекс: у юнита без нейрона 11 не было бы
     // и случайного шага, поэтому слой растёт вместе с реестром, а недоступные команде типы
     // юнитов отсекаются GetBlockedIndices.
-    public final static int COMMAND_COUNT = 12;
+    public final static int COMMAND_COUNT = 13;
 
     // Число входов сети = базовый набор плюс блок «назначение здания цели» ниже.
     public final static int BUILDING_TYPE_SENSOR_COUNT = CreateBuildingTypeSensors().size();
@@ -332,6 +332,7 @@ public class CommandThink extends CommandUnit
             case 9: return new CommandMoveToOwnCore();
             case 10: return new CommandHealNearestWounded();
             case 11: return new CommandStepRandom();
+            case 12: return new CommandSelectRandomAlly();
             default: return null;
         }
     }
@@ -352,6 +353,7 @@ public class CommandThink extends CommandUnit
         names.add("К ядру");             // 9 CommandMoveToOwnCore
         names.add("Лечит союзника");     // 10 CommandHealNearestWounded
         names.add("Случайный шаг");      // 11 CommandStepRandom
+        names.add("Выбирает случайного союзника"); // 12 CommandSelectRandomAlly
         return names;
     }
 

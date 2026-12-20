@@ -8,6 +8,7 @@ import ru.gigabyteartur.weights_of_war.brains.ScriptedBrain;
 import ru.gigabyteartur.weights_of_war.commands.CommandHealNearestWounded;
 import ru.gigabyteartur.weights_of_war.testutil.TestBuilding;
 import ru.gigabyteartur.weights_of_war.testutil.TestUnit;
+import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 import ru.gigabyteartur.weights_of_war.units.UnitPriest;
 import ru.gigabyteartur.weights_of_war.units.UnitSwordman;
 
@@ -572,5 +573,117 @@ public class GameWorldTest extends HeadlessGdxTest
         world.AddUnit(mine);
 
         assertEquals(0, world.GetBestFractionFit(blueFraction));
+    }
+
+    // ---------------------------------------------------------------- союзники в радиусе
+
+    // Живые союзные юниты в круге обзора — и только они: ни врага, ни здания, ни себя.
+    @Test
+    public void findAlliesInRangeReturnsAliveAllyUnitsOnly()
+    {
+        TestUnit me = new TestUnit(0, 0);
+        me.setFraction(redFraction);
+        TestUnit allyNear = new TestUnit(10, 0);
+        allyNear.setFraction(redFraction);
+        TestUnit allyFar = new TestUnit(500, 0);
+        allyFar.setFraction(redFraction);
+        TestUnit enemy = new TestUnit(20, 0);
+        enemy.setFraction(blueFraction);
+        TestBuilding ownBuilding = new TestBuilding(30, 0);
+        ownBuilding.setFraction(redFraction);
+
+        world.AddUnit(me);
+        world.AddUnit(allyNear);
+        world.AddUnit(allyFar);
+        world.AddUnit(enemy);
+        world.AddUnit(ownBuilding);
+
+        ArrayList<BattleUnitCommon> allies = world.FindAlliesInRange(me, 1000);
+
+        assertEquals(2, allies.size(), "в списке должны быть только два живых союзных юнита");
+        assertTrue(allies.contains(allyNear), "ближний союзник потерян");
+        assertTrue(allies.contains(allyFar), "дальний союзник потерян");
+    }
+
+    // Мёртвый союзник и сам наблюдатель в список не попадают.
+    @Test
+    public void findAlliesInRangeSkipsDeadAndSelf()
+    {
+        TestUnit me = new TestUnit(0, 0);
+        me.setFraction(redFraction);
+        TestUnit dead = new TestUnit(5, 0);
+        dead.setFraction(redFraction);
+        dead.setHealth(0);
+        TestUnit alive = new TestUnit(6, 0);
+        alive.setFraction(redFraction);
+
+        world.AddUnit(me);
+        world.AddUnit(dead);
+        world.AddUnit(alive);
+
+        ArrayList<BattleUnitCommon> allies = world.FindAlliesInRange(me, 100);
+
+        assertEquals(1, allies.size(), "мёртвый союзник и наблюдатель не должны попадать в список");
+        assertSame(alive, allies.get(0));
+    }
+
+    // Радиус — точный круг, а не осевой квадрат: диагональный союзник за кругом
+    // отбрасывается, хотя по осям он «в радиусе».
+    @Test
+    public void findAlliesInRangeUsesCircleNotAxisBox()
+    {
+        TestUnit me = new TestUnit(0, 0);
+        me.setFraction(redFraction);
+        TestUnit inside = new TestUnit(60, 60);      // 84.9 <= 100 — внутри круга
+        inside.setFraction(redFraction);
+        TestUnit diagonal = new TestUnit(80, 80);    // 113.1 > 100, но |80| <= 100 по осям
+        diagonal.setFraction(redFraction);
+
+        world.AddUnit(me);
+        world.AddUnit(inside);
+        world.AddUnit(diagonal);
+
+        ArrayList<BattleUnitCommon> allies = world.FindAlliesInRange(me, 100);
+
+        assertEquals(1, allies.size(), "союзник по диагонали за кругом должен отбрасываться");
+        assertSame(inside, allies.get(0));
+    }
+
+    // Союзник определяется командой, а не фракцией: другая фракция той же команды — свой.
+    @Test
+    public void findAlliesInRangeTreatsSameTeamDifferentFractionAsAlly()
+    {
+        Team alliance = new Team("Альянс");
+        TestUnit me = new TestUnit(0, 0);
+        me.setFraction(new Fraction("Красные", null, alliance));
+        TestUnit teammate = new TestUnit(5, 0);
+        teammate.setFraction(new Fraction("Синие", null, alliance));
+        TestUnit stranger = new TestUnit(6, 0);
+        stranger.setFraction(new Fraction("Зелёные", null));
+
+        world.AddUnit(me);
+        world.AddUnit(teammate);
+        world.AddUnit(stranger);
+
+        ArrayList<BattleUnitCommon> allies = world.FindAlliesInRange(me, 100);
+
+        assertEquals(1, allies.size(), "чужая фракция без общей команды не должна попадать в список");
+        assertSame(teammate, allies.get(0));
+    }
+
+    // Союзников нет — пустой список, а не null: команда проверки на пустоту иначе упала бы.
+    @Test
+    public void findAlliesInRangeReturnsEmptyListWithoutAllies()
+    {
+        TestUnit me = new TestUnit(0, 0);
+        me.setFraction(redFraction);
+        TestUnit enemy = new TestUnit(5, 0);
+        enemy.setFraction(blueFraction);
+
+        world.AddUnit(me);
+        world.AddUnit(enemy);
+
+        assertNotNull(world.FindAlliesInRange(me, 100));
+        assertTrue(world.FindAlliesInRange(me, 100).isEmpty());
     }
 }

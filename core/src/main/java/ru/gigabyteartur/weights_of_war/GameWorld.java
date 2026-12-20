@@ -1916,6 +1916,34 @@ public class GameWorld {
         return count;
     }
 
+    // Возвращает живых союзных ЮНИТОВ в радиусе обзора object (точный круг, без
+    // ограничения направления). Здания отсекаются: «случайный союзник» как цель
+    // имеет смысл только для юнитов.
+    //
+    // Союзник определяется командой (IsEnemy → Team.AreEnemies), а не ссылкой на
+    // фракцию — как во всём остальном бою. Туман войны не проверяется: FogOfWar
+    // кладёт каждый объект своей фракции в её сетку вне зависимости от расстояния,
+    // поэтому видимость союзника и так всегда истинна.
+    public ArrayList<BattleUnitCommon> FindAlliesInRange(BattleObject object, int sightRange)
+    {
+        ArrayList<BattleUnitCommon> allies = new ArrayList<BattleUnitCommon>();
+        for (PlacedObject unit : units)
+        {
+            BattleObject candidate = FindAllyCandidate(object, unit, sightRange);
+            if (candidate == null || !(candidate instanceof BattleUnitCommon))
+            {
+                continue;
+            }
+            // Точная проверка расстояния (круг, а не прямоугольник по осям).
+            if (object.GetDistanceSquared(candidate) > sightRange * sightRange)
+            {
+                continue;
+            }
+            allies.add((BattleUnitCommon) candidate);
+        }
+        return allies;
+    }
+
     // Находит ближайшего живого союзника, расположенного выше (Y больше) заданного объекта.
     // Возвращает null, если такого союзника нет.
     public BattleObject FindNearestAllyUp(BattleObject object, int sightRange_in)
