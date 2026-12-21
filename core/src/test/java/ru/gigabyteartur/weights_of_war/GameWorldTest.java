@@ -440,7 +440,7 @@ public class GameWorldTest extends HeadlessGdxTest
         randomWorld.InitTeams(true, new java.util.Random(42));
 
         ArrayList<BuildingCore> cores = aliveCores(randomWorld);
-        assertEquals(GameWorld.TEAM_CORE_COUNT, cores.size());
+        assertEquals(4, cores.size());
         for (BuildingCore core : cores)
         {
             assertTrue(core.getX() >= 0 && core.getY() >= 0);
@@ -511,8 +511,7 @@ public class GameWorldTest extends HeadlessGdxTest
         GameWorld small = new GameWorld();
         small.InitTeams(true, new java.util.Random(11));
 
-        assertEquals(GameWorld.TEAM_CORE_COUNT, aliveCores(small).size());
-        assertEquals(4, GameWorld.TEAM_CORE_COUNT);
+        assertEquals(4, aliveCores(small).size());
     }
 
     // Окно респавна лагеря варваров поднято в 1.5 раза: новый фронт открывается реже.

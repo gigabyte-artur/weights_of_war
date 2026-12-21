@@ -284,6 +284,30 @@ public class NeuroNetTest
         }
     }
 
+    // Сеть с 15 нейронами памяти пишется версией 10 и перечитывается с той же шириной.
+    // Файлы прежней версии загрузчик отклоняет, поэтому старые чемпионы не подмешиваются.
+    @Test
+    public void memoryLayerOfFifteenSurvivesSaveAndLoad() throws Exception
+    {
+        NeuroNet net = BattleUnitCommon.CreateNeuroNetUnit();
+        File tempFile = File.createTempFile("neuro_net_memory15", ".xml");
+        String path = tempFile.getAbsolutePath();
+        try
+        {
+            net.SaveToFile(path);
+            assertTrue(Files.readString(tempFile.toPath()).contains("<format_version>10</format_version>"));
+
+            NeuroNet loaded = new NeuroNet();
+            assertTrue(loaded.LoadFromFile(path), "сеть текущей версии должна загружаться");
+            assertEquals(15, loaded.GetLayers().get(3).GetSize());
+            assertEquals(15, loaded.GetLayers().get(4).GetNeurons().get(0).GetAxons().size());
+        }
+        finally
+        {
+            tempFile.delete();
+        }
+    }
+
     @Test
     public void scheduleLoggingSavesSignalsWeightsAndLabelsOnCalcSignals() throws Exception
     {

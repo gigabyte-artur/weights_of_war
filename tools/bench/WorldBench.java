@@ -6,7 +6,7 @@
 // гауссовой мутации, турнирного отбора и экспериментов с памятью сети.
 //
 // Использование (обычно через wz_bench.py, он собирает classpath):
-//   java -cp <classpath> WorldBench <gens> [speed] [maxTicks]
+//   java -cp <classpath> WorldBench <gens> [speed] [maxTicks] [dt] [scenario] [--seed N ...]
 //     gens     — поколение, на котором остановиться
 //     speed    — gameSpeed (по умолчанию 60; в headless ставят 60..1000)
 //     maxTicks — предохранитель по тикам (по умолчанию 400000)
@@ -19,9 +19,8 @@
 // при малом gameSpeed: при speed=1 и dt=1/60 поколение стоит 3600 тиков,
 // при speed=10 — 360 тиков (тик = 1/6 секунды).
 //
-// ВАЖНО про случайность: флага seed здесь нет намеренно. В коде игры Random
-// создаётся без зерна (Neuron.Mutate, NeuroNet.RandomWeights, Evolution,
-// BuildingCore), поэтому прогон детерминированно не воспроизводится.
+// --seed воспроизводит только раскладку. Neuron, NeuroNet, Evolution и BuildingCore
+// используют отдельные Random, поэтому весь бой детерминированно не воспроизводится.
 // Разброс между прогонами одного и того же кода велик (по avgFit наблюдалось
 // 67..89 на 60 поколениях), поэтому сравнивать варианты надо по медиане
 // нескольких прогонов — это делает `wz_bench.py pair`.
@@ -35,6 +34,10 @@ import com.badlogic.gdx.utils.GdxNativesLoader;
 import ru.gigabyteartur.weights_of_war.GameWorld;
 import ru.gigabyteartur.weights_of_war.PlacedObject;
 import ru.gigabyteartur.weights_of_war.TextureCache;
+import ru.gigabyteartur.weights_of_war.world.RunOptions;
+import ru.gigabyteartur.weights_of_war.world.WorldFactory;
+import ru.gigabyteartur.weights_of_war.world.WorldScenario;
+import ru.gigabyteartur.weights_of_war.world.WorldScenarios;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 
@@ -104,12 +107,13 @@ public class WorldBench
             TextureCache.PutTexture(texture, new Texture(1, 1, Pixmap.Format.RGBA8888));
         }
 
-        GameWorld world = new GameWorld();
-        world.Init();
-        world.setGameSpeed(speed);
-        world.setMaxGenerations(0);   // лимит не нужен — цикл останавливаем сами
+        WorldScenario scenario = args.length > 4 ? WorldScenarios.Find(args[4]) : WorldScenarios.Legacy();
+        RunOptions options = new RunOptions().WithGameSpeed(speed).WithNetworkSaving(false)
+                .ReadArguments(args, 5);
+        GameWorld world = WorldFactory.Create(scenario, options);
 
-        System.out.println("# gs=" + speed + " dt=" + frameDt + " maxTicks=" + maxTicks);
+        System.out.println("# scenario=" + scenario.getId() + " gs=" + world.getGameSpeed()
+                + " dt=" + frameDt + " maxTicks=" + maxTicks);
         System.out.println("gen,coreSword,coreArcher,coreShield,corePriest,coreScout,alive,avgFit,maxFit,tick");
         int lastGen = -1;
         int tick = 0;

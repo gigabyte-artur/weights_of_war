@@ -334,22 +334,4 @@ public class UnitPriest extends BattleUnitCommon
         return "Жрец";
     }
 
-    // Приспособленность жреца растёт только за фактически вылеченные HP.
-    @Override
-    public void IncreaseFit(int value, FitType fit_type)
-    {
-        if (fit_type == FitType.HEALED_ALLIES)
-        {
-            this.setFit(this.getFit() + value);
-        }
-        else if (fit_type == FitType.STUCK_PENALTY)
-        {
-            // Штраф за застревание: каждая секунда по STUCK_FIT_PER_SECOND, в минус не уходим.
-            this.setFit(Math.max(0, this.getFit() - value));
-        }
-        else
-        {
-            // Не поддерживаемый тип приспособленности для жреца.
-        }
-    }
 }

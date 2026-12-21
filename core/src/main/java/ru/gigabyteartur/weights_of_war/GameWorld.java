@@ -19,12 +19,17 @@ import ru.gigabyteartur.weights_of_war.chronicle.BattleChronicle;
 import ru.gigabyteartur.weights_of_war.chronicle.ChronicleWriter;
 import ru.gigabyteartur.weights_of_war.commands.CommandThink;
 import ru.gigabyteartur.weights_of_war.neuro_net.NeuroNet;
+import ru.gigabyteartur.weights_of_war.training.TrainingProfile;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 import ru.gigabyteartur.weights_of_war.units.UnitArcher;
 import ru.gigabyteartur.weights_of_war.units.UnitPriest;
 import ru.gigabyteartur.weights_of_war.units.UnitScout;
 import ru.gigabyteartur.weights_of_war.units.UnitShieldman;
 import ru.gigabyteartur.weights_of_war.units.UnitSwordman;
+import ru.gigabyteartur.weights_of_war.world.RunOptions;
+import ru.gigabyteartur.weights_of_war.world.WorldRules;
+import ru.gigabyteartur.weights_of_war.world.WorldScenario;
+import ru.gigabyteartur.weights_of_war.world.WorldScenarios;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
@@ -120,13 +125,6 @@ public class GameWorld {
     // null даёт это отношение через Team.AreEnemies, поэтому ни поиск целей, ни туман
     // войны правок не требуют; захват заменяет фракцию здания на реальную.
     public final static Fraction NEUTRAL_FRACTION = new Fraction("Neutral", Color.GRAY, null);
-    // Фракция, все юниты которой играли бы по вписанной стратегии, а не учились:
-    // контрольная линейка для сравнения «обучение против простых правил».
-    public final static String SCRIPTED_FRACTION_NAME = "Green";
-    // Вписанная стратегия выключена: при инициализации мира все ядра обучающиеся.
-    // Механизм (ScriptedBrain, BuildingCore.setScripted) целиком сохранён и
-    // возвращается этой одной константой вместе с именем фракции выше.
-    public final static boolean SCRIPTED_STRATEGY_ENABLED = false;
 
     // Границы игрового мира (поле битвы), за которые юнитам запрещено перемещаться.
     private int worldLeft;                                                  // Левая граница мира.
@@ -154,9 +152,18 @@ public class GameWorld {
     private float gameTimeSeconds = 0f;                                     // Игровое время боя, сек (часы летописи).
     private int gameNumber = 1;                                             // Номер партии: отличает файлы летописи в батче.
 
+    private WorldScenario scenario;
+    private WorldRules rules = WorldRules.Standard();
+    private TrainingProfile training = TrainingProfile.Standard();
+    private boolean initialized;
+    private boolean networkLoading = true;
+    private boolean networkSaving = true;
+    private String networkDirectory;
+    private String donorDirectory;
+    private float timeLimitSeconds;
+
     public GameWorld()
     {
-
     }
 
     public float getGameSpeed()
@@ -268,149 +275,105 @@ public class GameWorld {
         }
     }
 
-    // Описание ядра: имя фракции, команда (Team; null — без команды), цвет и положение
-    // (доли карты по X/Y для левого верхнего угла ядра).
-    public static class CoreSpec
-    {
-        public final String name;
-        public final Team team;
-        public final Color color;
-        public final float xFrac;
-        public final float yFrac;
-
-        public CoreSpec(String name, Team team, Color color, float xFrac, float yFrac)
-        {
-            this.name = name;
-            this.team = team;
-            this.color = color;
-            this.xFrac = xFrac;
-            this.yFrac = yFrac;
-        }
-    }
-
-    // 10 фракций / 10 команд: у каждой фракции своя команда, союзников в обычной
-    // партии нет — каждый сам за себя. Все ядра обучающиеся: вписанная стратегия
-    // выключена (SCRIPTED_STRATEGY_ENABLED=false). Позиции — раскладка для
-    // randomCores=false; по умолчанию ядра ставятся случайно.
-    public final static List<CoreSpec> TEAM_CORE_SPECS = Arrays.asList(
-        new CoreSpec("Red", new Team("Red"), Color.RED, 0f, 0f),
-        new CoreSpec("Cyan", new Team("Cyan"), Color.CYAN, 0.5f, 0f),
-        new CoreSpec("Blue", new Team("Blue"), Color.BLUE, 1f, 0f),
-        new CoreSpec("Orange", new Team("Orange"), Color.ORANGE, 0.25f, 0.33f),
-        new CoreSpec("Purple", new Team("Purple"), Color.PURPLE, 0.75f, 0.33f),
-        new CoreSpec("Green", new Team("Green"), Color.FOREST, 0.25f, 0.66f),
-        new CoreSpec("Gray", new Team("Gray"), Color.GRAY, 0.75f, 0.66f),
-        new CoreSpec("Yellow", new Team("Yellow"), Color.YELLOW, 0f, 1f),
-        new CoreSpec("White", new Team("White"), Color.WHITE, 0.5f, 1f),
-        new CoreSpec("Magenta", new Team("Magenta"), Color.MAGENTA, 1f, 1f)
-    );
-
-    // Сколько ядер участвуют в бою. Четыре вместо десяти: меньше союзников в радиусе
-    // зрения разведчика (его пассивный доход падает как 1/1.5^n) и больше нейтральных
-    // зданий на фракцию.
-    public final static int TEAM_CORE_COUNT = 4;
-
-    // Прежний мир из четырёх фракций без команд — обратная совместимость с тестами.
-    private final static List<CoreSpec> LEGACY_CORE_SPECS = Arrays.asList(
-        new CoreSpec("Red", null, Color.RED, 1f, 1f),
-        new CoreSpec("Blue", null, Color.BLUE, 0f, 0f),
-        new CoreSpec("Yellow", null, Color.YELLOW, 1f, 0f),
-        new CoreSpec("Green", null, Color.FOREST, 0f, 1f)
-    );
-
-    // Инициализация мира из четырёх фракций без команд (старое поведение).
     public void Init()
     {
-        InitWorld(LEGACY_CORE_SPECS);
+        Init(WorldScenarios.Legacy(), new RunOptions());
     }
 
-    // Инициализация мира с TEAM_CORE_COUNT ядрами и командами (механизм команд).
-    // Ядра расставляются случайно: сети не должны запоминать направление от игре к игре.
-    // Все ядра обучающиеся — вписанная стратегия выключена (SCRIPTED_STRATEGY_ENABLED).
     public void InitTeams()
     {
-        InitTeams(true, new Random());
+        Init(WorldScenarios.Small(), new RunOptions());
     }
 
-    // То же, с выбором источника случайности: randomCores=false — прежняя фиксированная
-    // раскладка из CoreSpec, random — зерно для воспроизводимой раскладки (тесты).
     public void InitTeams(boolean randomCores, Random random)
     {
-        InitWorld(TEAM_CORE_SPECS.subList(0, TEAM_CORE_COUNT), randomCores, random);
+        Init(WorldScenarios.Small(), new RunOptions().WithRandomCores(randomCores).WithRandom(random));
     }
 
-    // Инициализация мира из четырёх фракций без команд (старое поведение, фиксированные углы).
-    private void InitWorld(List<CoreSpec> specs)
+    // Сборка мира по описанию сценария: настройки, ядра и их башни, нейтральные здания,
+    // варвары, загруженные сети и первый снимок тумана. Configure идёт первым, потому что
+    // расстановка читает количества зданий из rules.
+    public void Init(WorldScenario scenario, RunOptions options)
     {
-        InitWorld(specs, false, null);
+        Configure(scenario, options);
+        Random random = options.CreateRandom();
+        boolean randomCores = options.RandomCores(scenario);
+        ArrayList<BuildingCore> cores = new ArrayList<>();
+        HashMap<String, Team> teams = new HashMap<>();
+        for (WorldScenario.CoreSpec spec : scenario.getCores())
+        {
+            Team team = spec.getTeamName() == null ? null : teams.computeIfAbsent(spec.getTeamName(), Team::new);
+            Fraction fraction = new Fraction(spec.getName(), spec.getColor(), team);
+            BuildingCore core = new BuildingCore(CoreX(spec.getXFrac()), CoreY(spec.getYFrac()));
+            if (randomCores) RandomizeCorePosition(core, cores, random);
+            core.setFraction(fraction);
+            core.setScripted(spec.isScripted());
+            core.setMaxHealth(rules.getCoreHealth());
+            core.setInitialHealth(rules.getCoreHealth());
+            core.setGold(rules.getStartGold());
+            AddUnit(core);
+            cores.add(core);
+        }
+        if (rules.hasTowers())
+        {
+            for (BuildingCore core : cores)
+            {
+                BuildingTower tower = PlaceTower(core, core.getFraction());
+                if (randomCores) RandomizeTowerPosition(tower, core, random);
+                AddUnit(tower);
+            }
+        }
+        PlaceGoldMines(random);
+        PlaceLifeWells(random);
+        PlaceBallistas(random);
+        PlaceMedicalTents(random);
+        PlaceOutposts(random);
+        PlaceEngineersWorkshops(random);
+        InitializeBarbarians(random);
+        LoadSavedNeuroNets();
+        UpdateFogOfWar();
     }
 
-    private void InitWorld(List<CoreSpec> specs, boolean randomCores, Random random)
+    void Configure(WorldScenario scenario, RunOptions options)
     {
-        // Границы мира: поле битвы — фиксированная карта MAP_WIDTH x MAP_HEIGHT, не привязанная к экрану.
+        if (initialized) throw new IllegalStateException("Create a new world for each scenario");
+        initialized = true;
+        this.scenario = scenario;
+        rules = scenario.getRules();
+        training = options.Training(scenario);
+        networkLoading = options.isNetworkLoading();
+        networkSaving = options.isNetworkSaving();
+        networkDirectory = options.getSavesDirectory();
+        donorDirectory = options.getDonorDirectory();
+        if (networkDirectory == null && (!scenario.isStandardSaves() || training != scenario.getTraining()))
+            networkDirectory = new File(DefaultSavesDirectory(), "experiments" + File.separator + scenario.getId()).getPath();
         worldLeft = 0;
         worldBottom = 0;
         worldRight = MAP_WIDTH;
         worldTop = MAP_HEIGHT;
-        // Скорость игры.
-        setGameSpeed(2);
-
-        ArrayList<BuildingCore> cores = new ArrayList<BuildingCore>();
-        ArrayList<BuildingCore> placedCores = new ArrayList<BuildingCore>();
-        for (CoreSpec spec : specs)
-        {
-            Fraction fraction = new Fraction(spec.name, spec.color, spec.team);
-            BuildingCore core = new BuildingCore(CoreX(spec.xFrac), CoreY(spec.yFrac));
-            if (randomCores)
-            {
-                RandomizeCorePosition(core, placedCores, random);
-            }
-            core.setFraction(fraction);
-            core.setScripted(SCRIPTED_STRATEGY_ENABLED && spec.name.equals(SCRIPTED_FRACTION_NAME));
-            units.add(core);
-            cores.add(core);
-            placedCores.add(core);
-        }
-        // Сторожевые башни: по одной на фракцию, по диагонали от ядра в сторону центра карты.
-        // Ядра уже на месте, поэтому башня обязана避开 их радиус атаки — иначе она
-        // окажется в радиусе чужого ядра и начнёт бить по нему до первого контакта.
-        for (BuildingCore core : cores)
-        {
-            BuildingTower tower = PlaceTower(core, core.getFraction());
-            if (randomCores)
-            {
-                RandomizeTowerPosition(tower, core, random);
-            }
-            units.add(tower);
-        }
-        // Нейтральные здания ставятся после ядер и башен: зазор в GOLD_MINE_BUILDING_DISTANCE
-        // держится от уже размещённых зданий, а не наоборот. Порядок — шахты, колодцы,
-        // баллисты, палатки, аванпосты, мастерские: каждое обходит и здания фракций, и
-        // поставленных до него нейтральных.
-        Random neutralSpotRandom = random != null ? random : new Random();
-        PlaceGoldMines(neutralSpotRandom);
-        PlaceLifeWells(neutralSpotRandom);
-        PlaceBallistas(neutralSpotRandom);
-        PlaceMedicalTents(neutralSpotRandom);
-        PlaceOutposts(neutralSpotRandom);
-        PlaceEngineersWorkshops(neutralSpotRandom);
-        // Первый лагерь варваров появится позже: интервал бросается от того же зерна.
-        campRandom = neutralSpotRandom;
-        nextCampSpawnSeconds = RollCampSpawnInterval(campRandom);
-        // Загружаем сохранённые нейросети (если есть) во все ядра.
-        LoadSavedNeuroNets();
-        // Строим начальную сетку тумана войны (до первого обновления).
-        UpdateFogOfWar();
+        setGameSpeed(options.getGameSpeed());
+        maxGenerations = options.getMaxGenerations();
+        timeLimitSeconds = options.TimeLimit(scenario);
     }
 
+    void InitializeBarbarians(Random random)
+    {
+        campRandom = random;
+        if (rules.hasBarbarians()) nextCampSpawnSeconds = RollCampSpawnInterval(random);
+    }
+
+    public WorldScenario getScenario() { return scenario; }
+    public WorldRules getRules() { return rules; }
+    public TrainingProfile getTraining() { return training; }
+
     // Мировая X-координата левого верхнего угла ядра по доле карты.
-    private int CoreX(float frac)
+    int CoreX(float frac)
     {
         return (int) Math.round(frac * (MAP_WIDTH - BuildingCore.DEFAULT_WIDTH));
     }
 
     // Мировая Y-координата левого верхнего угла ядра по доле карты.
-    private int CoreY(float frac)
+    int CoreY(float frac)
     {
         return (int) Math.round(frac * (MAP_HEIGHT - BuildingCore.DEFAULT_HEIGHT));
     }
@@ -419,7 +382,7 @@ public class GameWorld {
     // уже размещённого ядра. Центр всегда отстоит от краёв как минимум на половину размера
     // ядра, поэтому левый верхний угол гарантированно внутри мира. Если все попытки
     // исчерпаны, ядро остаётся на позиции из CoreSpec.
-    private void RandomizeCorePosition(BuildingCore core, List<BuildingCore> placedCores, Random random)
+    void RandomizeCorePosition(BuildingCore core, List<BuildingCore> placedCores, Random random)
     {
         int halfWidth = core.getWidth() / 2;
         int halfHeight = core.getHeight() / 2;
@@ -456,7 +419,7 @@ public class GameWorld {
     }
 
     // Размещает сторожевую башню фракции по диагонали от ядра в сторону центра карты.
-    private BuildingTower PlaceTower(BuildingCore core, Fraction fraction)
+    BuildingTower PlaceTower(BuildingCore core, Fraction fraction)
     {
         int centerX = (worldLeft + worldRight) / 2;
         int centerY = (worldBottom + worldTop) / 2;
@@ -479,7 +442,7 @@ public class GameWorld {
     // Ставит башню в круг радиуса MAX_TOWER_CORE_DISTANCE вокруг своего ядра, не ближе
     // TOWER_BUILDING_CLEARANCE к чужим зданиям. Если попыток не хватило, башня остаётся
     // на диагональной позиции от ядра.
-    private void RandomizeTowerPosition(BuildingTower tower, BuildingCore core, Random random)
+    void RandomizeTowerPosition(BuildingTower tower, BuildingCore core, Random random)
     {
         int halfWidth = tower.getWidth() / 2;
         int halfHeight = tower.getHeight() / 2;
@@ -546,9 +509,9 @@ public class GameWorld {
     // Размещает GOLD_MINE_COUNT нейтральных золотых шахт. Точка не найдена — шахта
     // не ставится: правило зазора важнее количества, а тесного поля на карте 8000×8000
     // при двадцати зданиях не бывает (проверяет GameWorldLayoutTest на 200 зёрнах).
-    private void PlaceGoldMines(Random random)
+    void PlaceGoldMines(Random random)
     {
-        for (int i = 0; i < GOLD_MINE_COUNT; i++)
+        for (int i = 0; i < rules.getNeutralCount(0); i++)
         {
             int[] center = FindNeutralBuildingCenter(random, BuildingGoldMine.DEFAULT_WIDTH,
                     BuildingGoldMine.DEFAULT_HEIGHT, GOLD_MINE_BUILDING_DISTANCE);
@@ -570,9 +533,9 @@ public class GameWorld {
     // Размещает LIFE_WELL_COUNT нейтральных колодцев жизни — по тому же правилу зазора,
     // что шахты, и после них: колодец обходит ядра, башни, шахты и поставленные
     // до него колодцы.
-    private void PlaceLifeWells(Random random)
+    void PlaceLifeWells(Random random)
     {
-        for (int i = 0; i < LIFE_WELL_COUNT; i++)
+        for (int i = 0; i < rules.getNeutralCount(1); i++)
         {
             int[] center = FindNeutralBuildingCenter(random, BuildingLifeWell.DEFAULT_WIDTH,
                     BuildingLifeWell.DEFAULT_HEIGHT, GOLD_MINE_BUILDING_DISTANCE);
@@ -593,9 +556,9 @@ public class GameWorld {
     // Размещает BALLISTA_COUNT нейтральных баллист — по тому же правилу зазора,
     // что шахты и колодцы, и после них: баллиста обходит ядра, башни, шахты,
     // колодцы и поставленные до неё баллисты.
-    private void PlaceBallistas(Random random)
+    void PlaceBallistas(Random random)
     {
-        for (int i = 0; i < BALLISTA_COUNT; i++)
+        for (int i = 0; i < rules.getNeutralCount(2); i++)
         {
             int[] center = FindNeutralBuildingCenter(random, BuildingBallista.DEFAULT_WIDTH,
                     BuildingBallista.DEFAULT_HEIGHT, GOLD_MINE_BUILDING_DISTANCE);
@@ -616,9 +579,9 @@ public class GameWorld {
     // Размещает MEDICAL_TENT_COUNT нейтральных палаток — по тому же правилу зазора,
     // что шахты, колодцы и баллисты, и после них: палатка обходит ядра, башни, шахты,
     // колодцы, баллисты и поставленные до неё палатки.
-    private void PlaceMedicalTents(Random random)
+    void PlaceMedicalTents(Random random)
     {
-        for (int i = 0; i < MEDICAL_TENT_COUNT; i++)
+        for (int i = 0; i < rules.getNeutralCount(3); i++)
         {
             int[] center = FindNeutralBuildingCenter(random, BuildingMedicalTent.DEFAULT_WIDTH,
                     BuildingMedicalTent.DEFAULT_HEIGHT, GOLD_MINE_BUILDING_DISTANCE);
@@ -639,9 +602,9 @@ public class GameWorld {
     // Размещает OUTPOST_COUNT нейтральных аванпостов — по тому же правилу зазора,
     // что шахты, колодцы, баллисты и палатки, и после них: аванпост обходит ядра, башни,
     // шахты, колодцы, баллисты, палатки и поставленные до него аванпосты.
-    private void PlaceOutposts(Random random)
+    void PlaceOutposts(Random random)
     {
-        for (int i = 0; i < OUTPOST_COUNT; i++)
+        for (int i = 0; i < rules.getNeutralCount(4); i++)
         {
             int[] center = FindNeutralBuildingCenter(random, BuildingOutpost.DEFAULT_WIDTH,
                     BuildingOutpost.DEFAULT_HEIGHT, GOLD_MINE_BUILDING_DISTANCE);
@@ -662,9 +625,9 @@ public class GameWorld {
     // Размещает ENGINEERS_WORKSHOP_COUNT нейтральных мастерских — по тому же правилу зазора,
     // что шахты, колодцы, баллисты, палатки и аванпосты, и после них: мастерская обходит
     // ядра, башни, шахты, колодцы, баллисты, палатки, аванпосты и поставленные до неё мастерские.
-    private void PlaceEngineersWorkshops(Random random)
+    void PlaceEngineersWorkshops(Random random)
     {
-        for (int i = 0; i < ENGINEERS_WORKSHOP_COUNT; i++)
+        for (int i = 0; i < rules.getNeutralCount(5); i++)
         {
             int[] center = FindNeutralBuildingCenter(random, BuildingEngineersWorkshop.DEFAULT_WIDTH,
                     BuildingEngineersWorkshop.DEFAULT_HEIGHT, GOLD_MINE_BUILDING_DISTANCE);
@@ -745,6 +708,10 @@ public class GameWorld {
     // в ядра, затем идёт отсчёт до следующего спавна. Вызывается из Update мира.
     void UpdateBarbarianCamps()
     {
+        if (!rules.hasBarbarians())
+        {
+            return;
+        }
         // Обход с конца: превращённый лагерь удаляется из списка, а ядро встаёт
         // на его место — прямой обход в Update сменил бы индексы на ходу.
         for (int i = units.size() - 1; i >= 0; i--)
@@ -872,13 +839,15 @@ public class GameWorld {
     private static Random donorRandom = new Random();
 
     // Возвращает абсолютный путь к каталогу сохранений (общий для GUI и headless-режимов).
-    private static String SavesDirectory()
+    private static String DefaultSavesDirectory()
     {
-        if (savesDirectoryOverride != null)
-        {
-            return savesDirectoryOverride;
-        }
+        if (savesDirectoryOverride != null) return savesDirectoryOverride;
         return System.getProperty("user.home") + File.separator + ".WeightsOfWar" + File.separator + "saves";
+    }
+
+    private String SavesDirectory()
+    {
+        return networkDirectory != null ? networkDirectory : DefaultSavesDirectory();
     }
 
     // Подменяет каталог сохранений: тесты и замеры не должны затирать прогресс игрока.
@@ -897,9 +866,10 @@ public class GameWorld {
     // Каждое не-вписанное ядро независимо выбирает донорский ранг (1/2/3) с вероятностями
     // 65/30/15 (нормализуется при меньшем числе доступных рангов). Для каждого типа юнитов
     // загружается сеть из выбранного ранга; если её нет — подстановка из следующего доступного ранга.
-    private void LoadSavedNeuroNets()
+    void LoadSavedNeuroNets()
     {
-        String dir = SavesDirectory();
+        if (!networkLoading) return;
+        String dir = donorDirectory != null ? donorDirectory : SavesDirectory();
 
         // Определяем доступные ранги (те, у которых есть хотя бы один файл)
         List<Integer> availableRanks = new ArrayList<>();
@@ -1032,13 +1002,29 @@ public class GameWorld {
     public void AddUnit(PlacedObject unit)
     {
         if (unit != null)
+        {
+            if (unit instanceof BattleUnitCommon) ((BattleUnitCommon) unit).AttachToWorld(this);
             units.add(unit);
+        }
     }
 
     // Возвращает список всех размещённых объектов мира.
     public ArrayList<PlacedObject> GetUnits()
     {
         return units;
+    }
+
+    public void RecordUnitResult(BattleUnitCommon unit)
+    {
+        if (!training.isIncludeCompletedUnits() || unit.IsScripted()) return;
+        for (PlacedObject object : units)
+        {
+            if (object instanceof BuildingCore && ((BuildingCore) object).getFraction() == unit.getFraction())
+            {
+                ((BuildingCore) object).RecordCompletedUnit(unit);
+                return;
+            }
+        }
     }
 
     // Немедленно перестраивает сетку тумана войны (используется при инициализации и в тестах).
@@ -1192,6 +1178,13 @@ public class GameWorld {
             gameOver = true;
             winnerFraction = FindWinnerByFitness();
             System.out.println("Game over (generation limit " + maxGenerations + " reached).");
+            FinishChronicle();
+        }
+        else if (timeLimitSeconds > 0 && GetGameSeconds() >= timeLimitSeconds)
+        {
+            gameOver = true;
+            winnerFraction = FindWinnerByFitness();
+            System.out.println("Game over (time limit " + (int) timeLimitSeconds + " s reached).");
             FinishChronicle();
         }
     }
@@ -2297,6 +2290,40 @@ public class GameWorld {
         return top;
     }
 
+    // Возвращает до count юнитов заданного класса и фракции с наибольшим фитом,
+    // живые и мёртвые вместе (режим стенда): у мёртвого юнита фит заморожен в
+    // момент смерти, и его результаты участвуют в отборе наравне с живыми.
+    @SuppressWarnings("unchecked")
+    public <T extends BattleUnitCommon> ArrayList<T> GetTopUnits(Class<T> unitClass, int count, Fraction fraction)
+    {
+        ArrayList<T> candidates = new ArrayList<T>();
+        for (PlacedObject object : units)
+        {
+            if (unitClass.isInstance(object)
+                    && ((BattleObject) object).getFraction() == fraction
+                    && !((BattleUnitCommon) object).IsScripted())
+            {
+                candidates.add((T) object);
+            }
+        }
+
+        candidates.sort(new Comparator<T>()
+        {
+            @Override
+            public int compare(T a, T b)
+            {
+                return Integer.compare(GetEffectiveFit(b), GetEffectiveFit(a));
+            }
+        });
+
+        ArrayList<T> top = new ArrayList<T>();
+        for (int i = 0; i < count && i < candidates.size(); i++)
+        {
+            top.add(candidates.get(i));
+        }
+        return top;
+    }
+
     // Возвращает фит лучшего живого юнита фракции (0, если таких нет).
     // Это сигнал прогресса текущего поколения: рекорд пула чемпионов для него
     // не годится, тот только растёт и потому всегда выглядит как застой.
@@ -2345,6 +2372,7 @@ public class GameWorld {
     // с вероятностями 65/30/15 (нормализуется при меньшем числе доступных рангов).
     public void SaveBestNetworks()
     {
+        if (!networkSaving) return;
         File dir = new File(SavesDirectory());
         if (!dir.exists())
         {
@@ -2448,9 +2476,8 @@ public class GameWorld {
             if (object instanceof BattleUnitCommon && !object.IsDead())
             {
                 ((BattleUnitCommon) object).AdvanceStagnation(
-                        BattleUnitCommon.STAGNATION_FIT_PER_WAVE,
-                        BattleUnitCommon.STAGNATION_BASE_WAVES,
-                        BattleUnitCommon.STAGNATION_MAX_EXTRA_WAVES);
+                        training.getFitPerWave(), training.getStagnationBaseWaves(),
+                        training.getStagnationExtraWaves());
             }
         }
     }

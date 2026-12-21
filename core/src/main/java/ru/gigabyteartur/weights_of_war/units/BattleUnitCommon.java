@@ -19,6 +19,8 @@ import ru.gigabyteartur.weights_of_war.TextureCache;
 import ru.gigabyteartur.weights_of_war.brains.UnitBrain;
 import ru.gigabyteartur.weights_of_war.neuro_net.DenseLayer;
 import ru.gigabyteartur.weights_of_war.neuro_net.NeuroNet;
+import ru.gigabyteartur.weights_of_war.training.FitnessPolicy;
+import ru.gigabyteartur.weights_of_war.training.StandardFitness;
 import java.util.ArrayList;
 
 // Базовый класс боевого юнита.
@@ -41,7 +43,9 @@ public abstract class BattleUnitCommon extends BattleObject
 
     // Число нейронов слоя памяти: он видит сенсоры текущего кадра и выход
     // прошлого решения, то есть даёт сети состояние между вызовами.
-    public final static int MEMORY_COUNT = 8;
+    // 15 вместо 8: эксперимент — проверяем, помогает ли более широкий слой памяти
+    // удерживать стратегию между решениями.
+    public final static int MEMORY_COUNT = 15;
 
     // Срок жизни юнита: застой — это долг, а не приговор.
     //   * каждая волна без прогресса добавляет к долгу одну волну;
@@ -75,6 +79,8 @@ public abstract class BattleUnitCommon extends BattleObject
     private float healthRegenRemainder = 0f;    // накопленное дробное восстановление здоровья.
     private int GenerationNumber = 0;           // номер поколения юнита.
     private NeuroNet neuroNet;                  // нейросеть юнита.
+    private static final FitnessPolicy STANDARD_FITNESS = new StandardFitness();
+    private GameWorld owningWorld;
     private int fit = 0;                        // Значение фитнесс-функции.
     private int lastFit = 0;                    // Фит на прошлой проверке (для расчёта прогресса за волну).
     private float stagnationDebt = 0f;          // Долг застоя в волнах: волна без прогресса +1, заработанный фит его гасит.
@@ -203,11 +209,18 @@ public abstract class BattleUnitCommon extends BattleObject
     @Override
     public void setHealth(int health)
     {
+        boolean died = getHealth() > 0 && health <= 0;
         super.setHealth(health);
         if (health <= 0)
         {
             commandsQueue.clear();
+            if (died && owningWorld != null) owningWorld.RecordUnitResult(this);
         }
+    }
+
+    public void AttachToWorld(GameWorld world)
+    {
+        owningWorld = world;
     }
 
     // Обработка очереди команд.
@@ -913,8 +926,8 @@ public abstract class BattleUnitCommon extends BattleObject
         return object.getHealth() < object.getMaxHealth() * CRITICAL_HEALTH_FRACTION;
     }
 
-    // Формирует нейронную сеть юнита: входной слой 29 нейронов,
-    // 2 скрытых полносвязных слоя по 20 нейронов, слой памяти 8 нейронов
+    // Формирует нейронную сеть юнита: входной слой SENSOR_COUNT нейронов,
+    // 2 скрытых полносвязных слоя по 20 нейронов, слой памяти MEMORY_COUNT нейронов
     // и выходной слой по числу команд сети (CommandThink.COMMAND_COUNT).
     public static NeuroNet CreateNeuroNetUnit()
     {
@@ -1027,5 +1040,9 @@ public abstract class BattleUnitCommon extends BattleObject
     // Название класса юнита.
     public abstract String GetClassName();
 
-    public abstract void IncreaseFit(int value, FitType fit_type);
+    public void IncreaseFit(int value, FitType fit_type)
+    {
+        FitnessPolicy policy = owningWorld != null ? owningWorld.getTraining().getFitness() : STANDARD_FITNESS;
+        fit = Math.max(0, fit + policy.Calculate(this, owningWorld, value, fit_type));
+    }
 }

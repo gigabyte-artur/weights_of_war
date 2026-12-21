@@ -52,6 +52,7 @@ public class BuildingCore extends BattleBuildingCommon
     public final static int GOLD_REWARD_CORE = 3000;         // Золото ядру за разрушение вражеского ядра.
 
     private int gold = START_GOLD;                       // Текущее золото ядра.
+    private float incomeRemainder = 0f;
     private float productionCooldown = 0f;               // Отсчёт до следующей возможной волны, сек.
     private int GenerationNumber = 0;                    // Номер генерации.
     private ArrayList<NeuroNet> NetSwordmen = new ArrayList<>();    // Пул лучших нейросетей мечников (до трёх чемпионов).
@@ -115,6 +116,14 @@ public class BuildingCore extends BattleBuildingCommon
             productionCooldown = Math.max(0f, productionCooldown - dt);
         }
 
+        incomeRemainder += world.getRules().getGoldPerSecond() * dt;
+        int whole = (int) incomeRemainder;
+        if (whole > 0)
+        {
+            gold += whole;
+            incomeRemainder -= whole;
+        }
+
         // Волна произойдёт, когда накопится цена следующей волны и спадёт кулдаун.
         // Цена динамическая (см. GameWorld.GetWaveCost): лидер по числу юнитов копит
         // дороже и потому задерживает выпуск, отстающий — дешевле.
@@ -128,7 +137,7 @@ public class BuildingCore extends BattleBuildingCommon
             {
                 gold -= waveCost;
             }
-            productionCooldown = PRODUCTION_COOLDOWN;
+            productionCooldown = world.getRules().getProductionCooldown();
         }
     }
 
@@ -140,6 +149,11 @@ public class BuildingCore extends BattleBuildingCommon
     // золото ядра не тратится — см. Update).
     public boolean ProduceUnits(GameWorld world)
     {
+        int swordmenCount = world.getRules().getWaveCount(0);
+        int archersCount = world.getRules().getWaveCount(1);
+        int shieldmenCount = world.getRules().getWaveCount(2);
+        int priestsCount = world.getRules().getWaveCount(3);
+        int scoutsCount = world.getRules().getWaveCount(4);
         // Если сторожевая башня фракции разрушена, с вероятностью TOWER_DESTROYED_SKIP_RATE
         // пропускаем генерацию нового поколения юнитов.
         if (world.IsTowerDestroyed(getFraction()) && random.nextDouble() < TOWER_DESTROYED_SKIP_RATE)
@@ -159,27 +173,27 @@ public class BuildingCore extends BattleBuildingCommon
         // оно не учится и не хранит чемпионов.
         if (GenerationNumber == 1 && !scripted)
         {
-            if (NetSwordmen.isEmpty())
+            if (swordmenCount > 0 && NetSwordmen.isEmpty())
             {
                 NetSwordmen.add(BattleUnitCommon.CreateNeuroNetUnit());
                 NetSwordmenFits.add(0);
             }
-            if (NetArchers.isEmpty())
+            if (archersCount > 0 && NetArchers.isEmpty())
             {
                 NetArchers.add(BattleUnitCommon.CreateNeuroNetUnit());
                 NetArchersFits.add(0);
             }
-            if (NetShieldmen.isEmpty())
+            if (shieldmenCount > 0 && NetShieldmen.isEmpty())
             {
                 NetShieldmen.add(BattleUnitCommon.CreateNeuroNetUnit());
                 NetShieldmenFits.add(0);
             }
-            if (NetPriests.isEmpty())
+            if (priestsCount > 0 && NetPriests.isEmpty())
             {
                 NetPriests.add(UnitPriest.CreateNeuroNetPriest());
                 NetPriestsFits.add(0);
             }
-            if (NetScouts.isEmpty())
+            if (scoutsCount > 0 && NetScouts.isEmpty())
             {
                 NetScouts.add(BattleUnitCommon.CreateNeuroNetUnit());
                 NetScoutsFits.add(0);
@@ -198,11 +212,11 @@ public class BuildingCore extends BattleBuildingCommon
             // Вписанное ядро не отбирает и не скрещивает: юниты не несут генов,
             // и любое обновление пула чемпионов здесь отравило бы эволюцию
             // остальных ядер, которые учатся на общем сохранении.
-            swordmenOffspring = BlankOffspring(SWORDMEN_COUNT);
-            archersOffspring = BlankOffspring(ARCHERS_COUNT);
-            shieldmenOffspring = BlankOffspring(SHIELDMEN_COUNT);
-            priestsOffspring = BlankOffspring(PRIESTS_COUNT);
-            scoutsOffspring = BlankOffspring(SCOUTS_COUNT);
+            swordmenOffspring = BlankOffspring(swordmenCount);
+            archersOffspring = BlankOffspring(archersCount);
+            shieldmenOffspring = BlankOffspring(shieldmenCount);
+            priestsOffspring = BlankOffspring(priestsCount);
+            scoutsOffspring = BlankOffspring(scoutsCount);
         }
         else
         {
@@ -214,16 +228,15 @@ public class BuildingCore extends BattleBuildingCommon
             scoutsOffspring = null;
         }
 
-        if (!scripted)
+        if (!scripted && swordmenCount > 0)
         {
-        // Эволюция для мечников.
-        ArrayList<UnitSwordman> topSwordmen = world.GetTopAliveUnits(UnitSwordman.class, LIMIT_BEST_UNITS, getFraction());
-        UnitSwordman enemySwordman = (random.nextDouble() < ENEMY_GENE_TRANSFER_RATE) ? world.GetBestEnemyUnit(UnitSwordman.class, getFraction()) : null;
-        swordmenOffspring = evolutionAlgo.GenerateOffspring(topSwordmen, NetSwordmen, NetSwordmenFits, SWORDMEN_COUNT, enemySwordman);
-        evolutionAlgo.UpdateCoreNets(topSwordmen, NetSwordmen, NetSwordmenFits);
+            ArrayList<UnitSwordman> topSwordmen = world.GetTopAliveUnits(UnitSwordman.class, LIMIT_BEST_UNITS, getFraction());
+            UnitSwordman enemySwordman = (random.nextDouble() < ENEMY_GENE_TRANSFER_RATE) ? world.GetBestEnemyUnit(UnitSwordman.class, getFraction()) : null;
+            swordmenOffspring = evolutionAlgo.GenerateOffspring(topSwordmen, NetSwordmen, NetSwordmenFits, swordmenCount, enemySwordman);
+            evolutionAlgo.UpdateCoreNets(topSwordmen, NetSwordmen, NetSwordmenFits);
         }
 
-        for (int i = 0; i < SWORDMEN_COUNT; i++)
+        for (int i = 0; i < swordmenCount; i++)
         {
             int[] position = FindSpawnPosition(world, anchor, UnitSwordman.DEFAULT_WIDTH, UnitSwordman.DEFAULT_HEIGHT);
             UnitSwordman unit = world.FindDeadUnit(UnitSwordman.class);
@@ -239,19 +252,20 @@ public class BuildingCore extends BattleBuildingCommon
             unit.setFraction(getFraction());
             unit.setGenerationNumber(GenerationNumber);
             unit.ResetUnitState();
+            unit.AttachToWorld(world);
             PrepareUnit(unit, swordmenOffspring.get(i));
         }
 
         // Эволюция для лучников.
-        if (!scripted)
+        if (!scripted && archersCount > 0)
         {
-        ArrayList<UnitArcher> topArchers = world.GetTopAliveUnits(UnitArcher.class, LIMIT_BEST_UNITS, getFraction());
-        UnitArcher enemyArcher = (random.nextDouble() < ENEMY_GENE_TRANSFER_RATE) ? world.GetBestEnemyUnit(UnitArcher.class, getFraction()) : null;
-        archersOffspring = evolutionAlgo.GenerateOffspring(topArchers, NetArchers, NetArchersFits, ARCHERS_COUNT, enemyArcher);
-        evolutionAlgo.UpdateCoreNets(topArchers, NetArchers, NetArchersFits);
+            ArrayList<UnitArcher> topArchers = world.GetTopAliveUnits(UnitArcher.class, LIMIT_BEST_UNITS, getFraction());
+            UnitArcher enemyArcher = (random.nextDouble() < ENEMY_GENE_TRANSFER_RATE) ? world.GetBestEnemyUnit(UnitArcher.class, getFraction()) : null;
+            archersOffspring = evolutionAlgo.GenerateOffspring(topArchers, NetArchers, NetArchersFits, archersCount, enemyArcher);
+            evolutionAlgo.UpdateCoreNets(topArchers, NetArchers, NetArchersFits);
         }
 
-        for (int i = 0; i < ARCHERS_COUNT; i++)
+        for (int i = 0; i < archersCount; i++)
         {
             int[] position = FindSpawnPosition(world, anchor, UnitArcher.DEFAULT_WIDTH, UnitArcher.DEFAULT_HEIGHT);
             UnitArcher unit = world.FindDeadUnit(UnitArcher.class);
@@ -267,19 +281,20 @@ public class BuildingCore extends BattleBuildingCommon
             unit.setFraction(getFraction());
             unit.setGenerationNumber(GenerationNumber);
             unit.ResetUnitState();
+            unit.AttachToWorld(world);
             PrepareUnit(unit, archersOffspring.get(i));
         }
 
         // Эволюция для щитовиков.
-        if (!scripted)
+        if (!scripted && shieldmenCount > 0)
         {
-        ArrayList<UnitShieldman> topShieldmen = world.GetTopAliveUnits(UnitShieldman.class, LIMIT_BEST_UNITS, getFraction());
-        UnitShieldman enemyShieldman = (random.nextDouble() < ENEMY_GENE_TRANSFER_RATE) ? world.GetBestEnemyUnit(UnitShieldman.class, getFraction()) : null;
-        shieldmenOffspring = evolutionAlgo.GenerateOffspring(topShieldmen, NetShieldmen, NetShieldmenFits, SHIELDMEN_COUNT, enemyShieldman);
-        evolutionAlgo.UpdateCoreNets(topShieldmen, NetShieldmen, NetShieldmenFits);
+            ArrayList<UnitShieldman> topShieldmen = world.GetTopAliveUnits(UnitShieldman.class, LIMIT_BEST_UNITS, getFraction());
+            UnitShieldman enemyShieldman = (random.nextDouble() < ENEMY_GENE_TRANSFER_RATE) ? world.GetBestEnemyUnit(UnitShieldman.class, getFraction()) : null;
+            shieldmenOffspring = evolutionAlgo.GenerateOffspring(topShieldmen, NetShieldmen, NetShieldmenFits, shieldmenCount, enemyShieldman);
+            evolutionAlgo.UpdateCoreNets(topShieldmen, NetShieldmen, NetShieldmenFits);
         }
 
-        for (int i = 0; i < SHIELDMEN_COUNT; i++)
+        for (int i = 0; i < shieldmenCount; i++)
         {
             int[] position = FindSpawnPosition(world, anchor, UnitShieldman.DEFAULT_WIDTH, UnitShieldman.DEFAULT_HEIGHT);
             UnitShieldman unit = world.FindDeadUnit(UnitShieldman.class);
@@ -295,19 +310,20 @@ public class BuildingCore extends BattleBuildingCommon
             unit.setFraction(getFraction());
             unit.setGenerationNumber(GenerationNumber);
             unit.ResetUnitState();
+            unit.AttachToWorld(world);
             PrepareUnit(unit, shieldmenOffspring.get(i));
         }
 
         // Эволюция для жрецов.
-        if (!scripted)
+        if (!scripted && priestsCount > 0)
         {
-        ArrayList<UnitPriest> topPriests = world.GetTopAliveUnits(UnitPriest.class, LIMIT_BEST_UNITS, getFraction());
-        UnitPriest enemyPriest = (random.nextDouble() < ENEMY_GENE_TRANSFER_RATE) ? world.GetBestEnemyUnit(UnitPriest.class, getFraction()) : null;
-        priestsOffspring = evolutionAlgo.GenerateOffspring(topPriests, NetPriests, NetPriestsFits, PRIESTS_COUNT, enemyPriest);
-        evolutionAlgo.UpdateCoreNets(topPriests, NetPriests, NetPriestsFits);
+            ArrayList<UnitPriest> topPriests = world.GetTopAliveUnits(UnitPriest.class, LIMIT_BEST_UNITS, getFraction());
+            UnitPriest enemyPriest = (random.nextDouble() < ENEMY_GENE_TRANSFER_RATE) ? world.GetBestEnemyUnit(UnitPriest.class, getFraction()) : null;
+            priestsOffspring = evolutionAlgo.GenerateOffspring(topPriests, NetPriests, NetPriestsFits, priestsCount, enemyPriest);
+            evolutionAlgo.UpdateCoreNets(topPriests, NetPriests, NetPriestsFits);
         }
 
-        for (int i = 0; i < PRIESTS_COUNT; i++)
+        for (int i = 0; i < priestsCount; i++)
         {
             int[] position = FindSpawnPosition(world, anchor, UnitPriest.DEFAULT_WIDTH, UnitPriest.DEFAULT_HEIGHT);
             UnitPriest unit = world.FindDeadUnit(UnitPriest.class);
@@ -323,19 +339,20 @@ public class BuildingCore extends BattleBuildingCommon
             unit.setFraction(getFraction());
             unit.setGenerationNumber(GenerationNumber);
             unit.ResetUnitState();
+            unit.AttachToWorld(world);
             PrepareUnit(unit, priestsOffspring.get(i));
         }
 
         // Эволюция для разведчиков.
-        if (!scripted)
+        if (!scripted && scoutsCount > 0)
         {
-        ArrayList<UnitScout> topScouts = world.GetTopAliveUnits(UnitScout.class, LIMIT_BEST_UNITS, getFraction());
-        UnitScout enemyScout = (random.nextDouble() < ENEMY_GENE_TRANSFER_RATE) ? world.GetBestEnemyUnit(UnitScout.class, getFraction()) : null;
-        scoutsOffspring = evolutionAlgo.GenerateOffspring(topScouts, NetScouts, NetScoutsFits, SCOUTS_COUNT, enemyScout);
-        evolutionAlgo.UpdateCoreNets(topScouts, NetScouts, NetScoutsFits);
+            ArrayList<UnitScout> topScouts = world.GetTopAliveUnits(UnitScout.class, LIMIT_BEST_UNITS, getFraction());
+            UnitScout enemyScout = (random.nextDouble() < ENEMY_GENE_TRANSFER_RATE) ? world.GetBestEnemyUnit(UnitScout.class, getFraction()) : null;
+            scoutsOffspring = evolutionAlgo.GenerateOffspring(topScouts, NetScouts, NetScoutsFits, scoutsCount, enemyScout);
+            evolutionAlgo.UpdateCoreNets(topScouts, NetScouts, NetScoutsFits);
         }
 
-        for (int i = 0; i < SCOUTS_COUNT; i++)
+        for (int i = 0; i < scoutsCount; i++)
         {
             int[] position = FindSpawnPosition(world, anchor, UnitScout.DEFAULT_WIDTH, UnitScout.DEFAULT_HEIGHT);
             UnitScout unit = world.FindDeadUnit(UnitScout.class);
@@ -351,6 +368,7 @@ public class BuildingCore extends BattleBuildingCommon
             unit.setFraction(getFraction());
             unit.setGenerationNumber(GenerationNumber);
             unit.ResetUnitState();
+            unit.AttachToWorld(world);
             PrepareUnit(unit, scoutsOffspring.get(i));
         }
         return true;
@@ -492,6 +510,17 @@ public class BuildingCore extends BattleBuildingCommon
         if (unitClass == UnitPriest.class) return NetPriestsFits;
         if (unitClass == UnitScout.class) return NetScoutsFits;
         return null;
+    }
+
+    public void RecordCompletedUnit(BattleUnitCommon unit)
+    {
+        if (scripted || unit.getNeuroNet() == null) return;
+        ArrayList<NeuroNet> nets = ChampionNets(unit.getClass());
+        ArrayList<Integer> fits = ChampionFits(unit.getClass());
+        if (nets == null) return;
+        ArrayList<BattleUnitCommon> completed = new ArrayList<>();
+        completed.add(unit);
+        evolutionAlgo.UpdateCoreNets(completed, nets, fits);
     }
 
     // Индекс лучшего чемпиона в пуле класса (-1, если пула нет или он пуст).

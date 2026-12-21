@@ -294,7 +294,7 @@ public class DonorSetsTest extends HeadlessGdxTest
                 assertEquals(unit.CreateSensors().size(), net.GetLayers().get(0).GetSize());
                 assertEquals(20, net.GetLayers().get(1).GetSize());
                 assertEquals(20, net.GetLayers().get(2).GetSize());
-                assertEquals(8, net.GetLayers().get(3).GetSize());
+                assertEquals(15, net.GetLayers().get(3).GetSize());
                 assertEquals(13, net.GetLayers().get(4).GetSize());
                 unitCount++;
             }

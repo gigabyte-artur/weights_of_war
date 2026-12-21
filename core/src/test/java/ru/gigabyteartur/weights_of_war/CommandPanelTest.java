@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
 import ru.gigabyteartur.weights_of_war.testutil.TestUnit;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
+import ru.gigabyteartur.weights_of_war.world.WorldScenario;
+import ru.gigabyteartur.weights_of_war.world.WorldScenarios;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -197,18 +199,18 @@ public class CommandPanelTest extends HeadlessGdxTest
         assertEquals("+1 /сек", CommandPanel.WorkshopRegenLine());
     }
 
-    // Каждая фракция боевой раскладки берётся из данных мира (TEAM_CORE_SPECS), а не
+    // Каждая фракция боевой раскладки берётся из данных мира (WorldScenarios.Large), а не
     // из выдуманных тестом: имя фракции и имя её команды доходят до панели целиком.
     @Test
     public void panelShowsTeamOfEverySpecInTheRealLayout()
     {
-        for (GameWorld.CoreSpec spec : GameWorld.TEAM_CORE_SPECS)
+        for (WorldScenario.CoreSpec spec : WorldScenarios.Large().getCores())
         {
             BattleUnitCommon unit = new TestUnit(0, 0);
-            unit.setFraction(new Fraction(spec.name, spec.color, spec.team));
+            unit.setFraction(new Fraction(spec.getName(), spec.getColor(), new Team(spec.getTeamName())));
 
-            assertEquals("Фракция: " + spec.name, CommandPanel.FractionLine(unit));
-            assertEquals("Команда: " + spec.team.getName(), CommandPanel.TeamLine(unit));
+            assertEquals("Фракция: " + spec.getName(), CommandPanel.FractionLine(unit));
+            assertEquals("Команда: " + spec.getTeamName(), CommandPanel.TeamLine(unit));
         }
     }
 

@@ -28,6 +28,10 @@ import ru.gigabyteartur.weights_of_war.ui.NeuroNetOverlay;
 import ru.gigabyteartur.weights_of_war.ui.UiTheme;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 import ru.gigabyteartur.weights_of_war.units.UnitPriest;
+import ru.gigabyteartur.weights_of_war.world.RunOptions;
+import ru.gigabyteartur.weights_of_war.world.WorldFactory;
+import ru.gigabyteartur.weights_of_war.world.WorldScenario;
+import ru.gigabyteartur.weights_of_war.world.WorldScenarios;
 
 /** {@link com.badlogic.gdx.ApplicationListener} implementation shared by all platforms. */
 public class Main extends ApplicationAdapter {
@@ -63,11 +67,22 @@ public class Main extends ApplicationAdapter {
     private boolean buttonPressed = false;
     private float battleBeginTimer = 0f;
 
+    private final WorldScenario scenario;
+    private final RunOptions options;
+
+    public Main() {
+        this(WorldScenarios.Small(), new RunOptions());
+    }
+
+    public Main(WorldScenario scenario, RunOptions options) {
+        this.scenario = scenario;
+        this.options = options;
+    }
+
     @Override
     public void create() {
         batch = new SpriteBatch();
-        world = new GameWorld();
-        world.InitTeams();
+        world = WorldFactory.Create(scenario, options);
         commandPanel = new CommandPanel();
         grassTexture = TextureCache.GetTexture("grass.png", true);
 

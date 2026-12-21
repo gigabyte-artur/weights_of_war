@@ -7,6 +7,10 @@ import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.world.RunOptions;
+import ru.gigabyteartur.weights_of_war.world.WorldFactory;
+import ru.gigabyteartur.weights_of_war.world.WorldScenario;
+import ru.gigabyteartur.weights_of_war.world.WorldScenarios;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
@@ -37,6 +41,8 @@ public class HeadlessGame extends ApplicationAdapter
     // числом тиков, а не их размером — иначе ломается granularity выше.
     public final static int TICKS_PER_RENDER = 8;
 
+    private final WorldScenario scenario;
+    private final RunOptions options;
     private final int gamesToRun;       // Сколько игр сыграть подряд.
     private int gamesFinished = 0;      // Сколько игр уже завершено.
     private boolean finished = false;   // Пакет завершён (защита от повторного вызова render после exit).
@@ -49,7 +55,15 @@ public class HeadlessGame extends ApplicationAdapter
 
     public HeadlessGame(int gamesToRun)
     {
+        this(gamesToRun, WorldScenarios.Small(), new RunOptions()
+                .WithGameSpeed(HEADLESS_GAME_SPEED).WithMaxGenerations(MAX_GENERATIONS));
+    }
+
+    public HeadlessGame(int gamesToRun, WorldScenario scenario, RunOptions options)
+    {
         this.gamesToRun = Math.max(1, gamesToRun);
+        this.scenario = scenario;
+        this.options = options;
     }
 
     @Override
@@ -67,6 +81,11 @@ public class HeadlessGame extends ApplicationAdapter
         TextureCache.PutTexture("tower.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("goldmine.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("lifewell.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
+        TextureCache.PutTexture("ballista.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
+        TextureCache.PutTexture("medicaltent.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
+        TextureCache.PutTexture("outpost.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
+        TextureCache.PutTexture("engineersworkshop.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
+        TextureCache.PutTexture("barbarian_camp.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("swordman.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("archer.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("shieldman.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
@@ -112,10 +131,8 @@ public class HeadlessGame extends ApplicationAdapter
     private void StartNewGame()
     {
         System.out.println("Game " + (gamesFinished + 1) + " started: " + CurrentDateTime());
-        world = new GameWorld();
-        world.InitTeams();
-        world.setGameSpeed(HEADLESS_GAME_SPEED);
-        world.setMaxGenerations(MAX_GENERATIONS);
+        world = WorldFactory.Create(scenario, options.ForGame(gamesFinished + 1));
+        System.out.println("Scenario: " + scenario.getId());
         // Номер партии попадает в имя файла летописи: без него батч из десяти игр
         // выгрузил бы десять файлов «game-1» и разбирать бой пришлось бы по времени модификации.
         world.SetGameNumber(gamesFinished + 1);

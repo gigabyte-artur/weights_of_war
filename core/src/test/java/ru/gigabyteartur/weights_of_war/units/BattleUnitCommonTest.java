@@ -217,6 +217,35 @@ public class BattleUnitCommonTest
         }
     }
 
+    // Память поднята с 8 до 15 нейронов: ширина слоя меняет контракт файла, поэтому
+    // версия формата поднята до 10 и прежние сохранения не загружаются.
+    @Test
+    public void memoryLayerIsFifteenNeuronsWide()
+    {
+        assertEquals(15, BattleUnitCommon.MEMORY_COUNT);
+        assertEquals(10, NeuroNet.NEURO_NET_FORMAT_VERSION);
+        assertFifteenMemoryNeurons(BattleUnitCommon.CreateNeuroNetUnit());
+        assertFifteenMemoryNeurons(UnitPriest.CreateNeuroNetPriest());
+    }
+
+    private static void assertFifteenMemoryNeurons(NeuroNet net)
+    {
+        ArrayList<Layer> layers = net.GetLayers();
+        Layer memoryLayer = layers.get(3);
+        Layer outputLayer = layers.get(4);
+        assertEquals(15, memoryLayer.GetSize(), "слой памяти");
+        // Нейрон памяти читает прошлый скрытый слой и весь прошлый выход.
+        for (Neuron neuron : memoryLayer.GetNeurons())
+        {
+            assertEquals(20 + outputLayer.GetSize(), neuron.GetAxons().size(), "входы нейрона памяти");
+        }
+        // Выход связан только с памятью, поэтому ширина памяти и есть число его входов.
+        for (Neuron neuron : outputLayer.GetNeurons())
+        {
+            assertEquals(15, neuron.GetAxons().size(), "входы выходного нейрона");
+        }
+    }
+
     // Сеть с памятью меняет своё состояние между вызовами: при одинаковых
     // сенсорах второй результат отличается от первого. Это и есть память —
     // сеть без рекуррентных связей при тех же входах дала бы то же самое.
