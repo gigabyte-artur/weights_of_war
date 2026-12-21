@@ -28,6 +28,7 @@ public abstract class BattleUnitCommon extends BattleObject
 {
 
     public final static float HEALTH_REGEN_PER_SECOND = 1f;  // Скорость восстановления здоровья, HP/сек.
+    public final static float WOUNDED_HEALTH_FRACTION = 0.2f; // Доля HP, ниже которой юнит считается сильно раненым.
     public final static float MAX_BOIDS = 0.6f;              // Максимальная длина суммарного boids-вектора (чтобы не перебивал движение к цели).
     public final static float STUCK_THRESHOLD = 4f;          // Порог застревания, после которого юнит отлипает от затора.
     public final static float ATTACKED_DECAY_PER_SECOND = 30f;  // Скорость затухания сигнала «под атакой», ед./сек.
@@ -234,11 +235,19 @@ public abstract class BattleUnitCommon extends BattleObject
             return;
         }
 
-        // Восстановление здоровья (1 единица в секунду), ускоренное захваченными
-        // медицинскими палатками фракции — множителем считает GameWorld.
-        healthRegenRemainder += HEALTH_REGEN_PER_SECOND
-                * world.GetFactionRegenMultiplier(getFraction())
-                * Gdx.graphics.getDeltaTime() * world.getGameSpeed();
+        // Восстановление здоровья: базовую скорость задают правила мира (у раненого
+        // юнита стенда отступления она выше — иначе долечивание длиннее его жизни
+        // под ударом и отход физически невозможен), ускоренное захваченными
+        // медицинскими палатками фракции — множителем считает GameWorld. Пока горит
+        // сигнал «под атакой», правила мира могут делить реген (стенд режима 10:
+        // держать бой в критическом состоянии дороже, дезэнгейджить выгоднее).
+        float regenRate = world.getRules().getHealthRegenPerSecond()
+                * world.GetFactionRegenMultiplier(getFraction());
+        if (attacked > 0f)
+        {
+            regenRate /= world.getRules().getAttackedRegenDivisor();
+        }
+        healthRegenRemainder += regenRate * Gdx.graphics.getDeltaTime() * world.getGameSpeed();
         int regen = (int) healthRegenRemainder;
         if (regen > 0)
         {
@@ -435,7 +444,15 @@ public abstract class BattleUnitCommon extends BattleObject
         float distance = (float) Math.sqrt(dx * dx + dy * dy);
 
         // Накопление дробного смещения: юнит проходит speed пикселей в секунду.
-        movementRemainder += speed * Gdx.graphics.getDeltaTime() * world.getGameSpeed();
+        // Раненые юниты (ниже WOUNDED_HEALTH_FRACTION HP) при правиле мира >1 движутся
+        // быстрее — стенд режима 10: без этого побег не рвёт контакт с тем же по
+        // скорости преследователем и «отход → долечился → вернулся» невыполним.
+        float moveSpeed = speed;
+        if (getMaxHealth() > 0 && getHealth() * 1.0 / getMaxHealth() < WOUNDED_HEALTH_FRACTION)
+        {
+            moveSpeed *= world.getRules().getWoundedSpeedMultiplier();
+        }
+        movementRemainder += moveSpeed * Gdx.graphics.getDeltaTime() * world.getGameSpeed();
         int step = (int) movementRemainder;
         movementRemainder -= step;
 
@@ -868,6 +885,20 @@ public abstract class BattleUnitCommon extends BattleObject
     public void setFit(int fit)
     {
         this.fit = fit;
+    }
+
+    // Фит для отбора: у мёртвого юнита фит дисконтируется штрафом за смерть
+    // из профиля обучения мира (1 — без штрафа; юнит без мира — без штрафа).
+    // getFit() остаётся «честным» фитом для отображения и тестов.
+    public int getSelectionFit()
+    {
+        int base = getFit();
+        if (!IsDead())
+        {
+            return base;
+        }
+        float penalty = owningWorld != null ? owningWorld.getTraining().getDeathFitPenalty() : 1f;
+        return (int) Math.round(base * penalty);
     }
 
     // Сбрасывает переходящее состояние юнита для нового или переиспользованного юнита.

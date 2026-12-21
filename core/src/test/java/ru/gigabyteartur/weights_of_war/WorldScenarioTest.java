@@ -141,13 +141,14 @@ class WorldScenarioTest extends HeadlessGdxTest
         unit.setFit(500);
         world.AddUnit(unit);
         unit.setHealth(0);
-        assertEquals(500, core.GetChampionFit(UnitSwordman.class));
+        // Стенд отступления дисконтирует фит мёртвого юнита штрафом за смерть 0.5.
+        assertEquals(250, core.GetChampionFit(UnitSwordman.class));
         assertNotSame(network, core.GetChampionNet(UnitSwordman.class));
         unit.Reset(200, 200);
         unit.ResetUnitState();
         unit.setNeuroNet(BattleUnitCommon.CreateNeuroNetUnit());
         assertEquals(0, unit.getFit());
-        assertEquals(500, core.GetChampionFit(UnitSwordman.class));
+        assertEquals(250, core.GetChampionFit(UnitSwordman.class));
     }
 
     @Test

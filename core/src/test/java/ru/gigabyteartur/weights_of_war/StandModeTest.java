@@ -1,9 +1,13 @@
 package ru.gigabyteartur.weights_of_war;
 
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Graphics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
+import ru.gigabyteartur.weights_of_war.commands.CommandMoveToOwnCore;
+import ru.gigabyteartur.weights_of_war.commands.OrderTracker;
 import ru.gigabyteartur.weights_of_war.neuro_net.Axon;
 import ru.gigabyteartur.weights_of_war.neuro_net.Layer;
 import ru.gigabyteartur.weights_of_war.neuro_net.NeuroNet;
@@ -15,6 +19,7 @@ import ru.gigabyteartur.weights_of_war.world.WorldFactory;
 import ru.gigabyteartur.weights_of_war.world.WorldScenarios;
 
 import java.io.File;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Random;
@@ -146,7 +151,165 @@ public class StandModeTest extends HeadlessGdxTest
         }
     }
 
+    // Заглушка графики с фиксированной дельтой времени: юнит.Update читает
+    // Gdx.graphics.getDeltaTime(), а headless-бэкенд всегда отдаёт 0.
+    private static Graphics graphicsStub(float delta)
+    {
+        return (Graphics) Proxy.newProxyInstance(Graphics.class.getClassLoader(),
+                new Class<?>[]{Graphics.class},
+                (proxy, method, args) ->
+                {
+                    if (method.getName().equals("getDeltaTime"))
+                    {
+                        return delta;
+                    }
+                    Class<?> type = method.getReturnType();
+                    if (type == int.class) return 0;
+                    if (type == float.class) return 0f;
+                    if (type == boolean.class) return false;
+                    if (type == long.class) return 0L;
+                    return null;
+                });
+    }
+
+    // Реген стенда отступления: 5 HP/сек, в стандартном мире — 1 HP/сек. Без быстрого
+    // регена долечивание раненого (~60 с) длиннее его жизни под ударом (~2.5 с при
+    // 8 HP/сек урона), и отход физически невозможен — быстрый реген удлиняет
+    // горизонт фитнесса раненого юнита, не подменяя его решения.
+    @Test
+    public void retreatStandRegeneratesFivePerSecondStandardOne()
+    {
+        Graphics previous = Gdx.graphics;
+        // Дельта 0.5 с при скорости игры 2× (дефолт RunOptions) — ровно одна игровая секунда.
+        Gdx.graphics = graphicsStub(0.5f);
+        try
+        {
+            GameWorld stand = standWorld(42);
+            UnitSwordman standUnit = new UnitSwordman(600, 300);
+            stand.AddUnit(standUnit);
+            standUnit.setHealth(50);
+            standUnit.Update(stand);
+            assertEquals(55, standUnit.getHealth(), "мечник стенда лечится 5 HP за секунду");
+
+            GameWorld duel = WorldFactory.Create(WorldScenarios.Duel(), new RunOptions()
+                    .WithSeed(42).WithSavesDirectory(savesDir.getAbsolutePath()));
+            UnitSwordman duelUnit = new UnitSwordman(600, 300);
+            duel.AddUnit(duelUnit);
+            duelUnit.setHealth(50);
+            duelUnit.Update(duel);
+            assertEquals(51, duelUnit.getHealth(), "мечник стандартного мира лечится 1 HP за секунду");
+        }
+        finally
+        {
+            Gdx.graphics = previous;
+        }
+    }
+
+    // Режим 10: пока горит сигнал «под атакой», реген стенда делится на 3 —
+    // 50→51 HP за игровую секунду вместо 50→55 (дезэнгейдж возвращает полный реген,
+    // держать бой в критическом состоянии дороже). В стандартном мире делитель 1:
+    // под атакой реген не слабее обычного.
+    @Test
+    public void attackedUnitRegeneratesThreeTimesSlowerOnStand()
+    {
+        Graphics previous = Gdx.graphics;
+        Gdx.graphics = graphicsStub(0.5f);
+        try
+        {
+            GameWorld stand = standWorld(42);
+            UnitSwordman standUnit = new UnitSwordman(600, 300);
+            stand.AddUnit(standUnit);
+            standUnit.setHealth(50);
+            standUnit.MarkAttacked();
+            standUnit.Update(stand);
+            assertEquals(51, standUnit.getHealth(), "под атакой реген стенда 5/3 HP в секунду");
+
+            GameWorld duel = WorldFactory.Create(WorldScenarios.Duel(), new RunOptions()
+                    .WithSeed(42).WithSavesDirectory(savesDir.getAbsolutePath()));
+            UnitSwordman duelUnit = new UnitSwordman(600, 300);
+            duel.AddUnit(duelUnit);
+            duelUnit.setHealth(50);
+            duelUnit.MarkAttacked();
+            duelUnit.Update(duel);
+            assertEquals(51, duelUnit.getHealth(), "в стандартном мире под атакой реген не слабее");
+        }
+        finally
+        {
+            Gdx.graphics = previous;
+        }
+    }
+
+    // Режим 10: раненый юнит (<20% HP) на стенде движется в 1.5 раза быстрее —
+    // 150 px за игровую секунду вместо 100: побег рвёт контакт с преследователем
+    // той же скорости. Здоровый юнит стенда и раненый в стандартном мире — 100 px.
+    @Test
+    public void woundedUnitsMoveOneAndHalfFasterOnStand()
+    {
+        Graphics previous = Gdx.graphics;
+        Gdx.graphics = graphicsStub(0.5f);
+        try
+        {
+            GameWorld stand = standWorld(42);
+            UnitSwordman wounded = new UnitSwordman(100, 100);
+            wounded.setHealth(15);
+            stand.AddUnit(wounded);
+            wounded.setTarget(400, 100);
+            wounded.MoveToTarget(stand);
+            assertEquals(250, wounded.getX(), "раненый на стенде проходит 150 px за игровую секунду");
+
+            UnitSwordman healthy = new UnitSwordman(100, 300);
+            stand.AddUnit(healthy);
+            healthy.setTarget(400, 300);
+            healthy.MoveToTarget(stand);
+            assertEquals(200, healthy.getX(), "здоровый юнит проходит 100 px как прежде");
+
+            GameWorld duel = WorldFactory.Create(WorldScenarios.Duel(), new RunOptions()
+                    .WithSeed(42).WithSavesDirectory(savesDir.getAbsolutePath()));
+            UnitSwordman duelWounded = new UnitSwordman(100, 100);
+            duelWounded.setHealth(15);
+            duel.AddUnit(duelWounded);
+            duelWounded.setTarget(400, 100);
+            duelWounded.MoveToTarget(duel);
+            assertEquals(200, duelWounded.getX(), "в стандартном мире раненый проходит 100 px");
+        }
+        finally
+        {
+            Gdx.graphics = previous;
+        }
+    }
+
     // --- спавн только мечников ---
+
+    // Правила стенда: угроза НЕ сжигает приказ — «К ядру» живёт до истечения срока
+    // 5–10 секунд, даже если юнита бьют (решение сети не отменяется механикой).
+    // В обычном мире тот же удар сжигает приказ немедленно.
+    @Test
+    public void standOrdersSurviveAttacksWhileStandardOrdersBurn()
+    {
+        GameWorld stand = standWorld(42);
+        UnitSwordman standUnit = new UnitSwordman(600, 300);
+        stand.AddUnit(standUnit);
+        assertFalse(stand.getRules().isInterruptOrdersOnThreat(), "правила стенда — без прерываний по угрозе");
+        OrderTracker tracker = new OrderTracker();
+        tracker.Begin(9, new CommandMoveToOwnCore());
+        assertTrue(tracker.IsActive());
+        standUnit.MarkAttacked();
+        assertFalse(tracker.Advance(0.1f, standUnit, stand),
+                "на стенде удар не сжигает приказ «К ядру»");
+        assertTrue(tracker.IsActive(), "приказ «К ядру» живёт дальше");
+
+        GameWorld normal = WorldFactory.Create(WorldScenarios.Duel(), new RunOptions()
+                .WithSeed(42).WithSavesDirectory(savesDir.getAbsolutePath()));
+        assertTrue(normal.getRules().isInterruptOrdersOnThreat(), "стандартный мир — прерывания по угрозе как прежде");
+        UnitSwordman duelUnit = new UnitSwordman(600, 300);
+        normal.AddUnit(duelUnit);
+        OrderTracker duelTracker = new OrderTracker();
+        duelTracker.Begin(9, new CommandMoveToOwnCore());
+        duelUnit.MarkAttacked();
+        assertTrue(duelTracker.Advance(0.1f, duelUnit, normal),
+                "в обычном мире удар сжигает приказ");
+        assertFalse(duelTracker.IsActive());
+    }
 
     @Test
     public void standWaveSpawnsOnlySwordmen()
@@ -228,14 +391,50 @@ public class StandModeTest extends HeadlessGdxTest
         assertTrue(killer.IsDead());
 
         // Следующая волна: отбор берёт и мёртвого убийцу — его сеть и фит
-        // должны дойти до пула чемпионов ядра.
+        // должны дойти до пула чемпионов ядра. Стенд отступления применяет
+        // штраф за смерть 0.5: в пул попадает половина фита погибшего.
         assertTrue(core.ProduceUnits(world));
-        assertEquals(500, core.GetChampionFit(UnitSwordman.class),
-                "фит умершего юнита попадает в пул чемпионов");
+        assertEquals(250, core.GetChampionFit(UnitSwordman.class),
+                "фит умершего юнита попадает в пул чемпионов с половинным штрафом за смерть");
         NeuroNet champion = core.GetChampionNet(UnitSwordman.class);
         assertNotNull(champion);
         assertEquals(0.5 * axons, weightSum(champion), 1e-9,
                 "сеть чемпиона — копия сети умершего убийцы");
+    }
+
+    // Штраф за смерть применяется только к мёртвым юнитам и только там, где
+    // профиль обучения его задал: живой фит не дисконтируется нигде, юнит без
+    // мира и мир Standard() (штраф 1) показывают честный фит.
+    @Test
+    public void deathPenaltyDiscountsOnlyDeadUnitsOfTheRetreatStand()
+    {
+        GameWorld world = standWorld(42);
+        UnitSwordman unit = new UnitSwordman(10, 10);
+        world.AddUnit(unit);
+        unit.setFit(500);
+        assertEquals(500, unit.getSelectionFit(), "живой юнит стенда — фит без штрафа");
+        assertEquals(0.5f, world.getTraining().getDeathFitPenalty(), 1e-6,
+                "профиль обучения стенда — штраф за смерть 0.5");
+
+        unit.setHealth(0);
+        assertTrue(unit.IsDead());
+        assertEquals(250, unit.getSelectionFit(), "мёртвый юнит стенда — половина фита");
+        assertEquals(500, unit.getFit(), "getFit() остаётся честным фитом");
+
+        GameWorld standard = new GameWorld();
+        standard.InitTeams(true, new Random(42));
+        UnitSwordman duelist = new UnitSwordman(10, 10);
+        standard.AddUnit(duelist);
+        duelist.setFit(500);
+        assertEquals(1f, standard.getTraining().getDeathFitPenalty(), 1e-6,
+                "профиль Standard() — штрафа за смерть нет");
+        duelist.setHealth(0);
+        assertEquals(500, duelist.getSelectionFit(), "мёртвый юнит обычного мира — фит без штрафа");
+
+        UnitSwordman orphan = new UnitSwordman(10, 10);
+        orphan.setFit(500);
+        orphan.setHealth(0);
+        assertEquals(500, orphan.getSelectionFit(), "юнит без мира — без штрафа");
     }
 
     @Test

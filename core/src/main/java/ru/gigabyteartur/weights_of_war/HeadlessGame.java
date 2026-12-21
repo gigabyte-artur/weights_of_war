@@ -105,6 +105,7 @@ public class HeadlessGame extends ApplicationAdapter
         for (int tick = 0; tick < TICKS_PER_RENDER; tick++)
         {
             world.Update();
+            OnTick(world);
             if (world.IsGameOver())
             {
                 break;
@@ -125,6 +126,14 @@ public class HeadlessGame extends ApplicationAdapter
                 StartNewGame();
             }
         }
+    }
+
+    // Хук каждого игрового тика (1 секунда мира): по умолчанию пустой, поведение
+    // headless-партии не меняет. Зонды наблюдений переопределяют его, чтобы мерить
+    // состояния юнита с шагом 1 с, а не 8 с на render — быстрый реген делает
+    // раненые состояния короткими, и 8-секундный снапшот их почти не видит.
+    protected void OnTick(GameWorld world)
+    {
     }
 
     // Начинает новую игру: создаёт мир, инициализирует (загружая сохранённые сети), ставит скорость и лимит поколений.

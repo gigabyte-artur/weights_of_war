@@ -143,6 +143,18 @@ public class OrderTracker
     // решения, то есть с той же частотой, с какой раньше жили сенсоры).
     private boolean ShouldInterrupt(BattleUnitCommon unit, GameWorld world)
     {
+        // Мир без прерываний по угрозе (стенд отступления): удар и враг рядом НЕ сжигают
+        // приказ — решение сети живёт до истечения срока 5–10 секунд. Осталось только
+        // «смысловое» прерывание: приказ атаковать больше некому.
+        if (!world.getRules().isInterruptOrdersOnThreat())
+        {
+            if (index == CommandThink.NEURON_ATTACK_TARGET)
+            {
+                return unit.getVisibleTargetObject(world) == null;
+            }
+            return false;
+        }
+
         // Юнита бьют — обстоятельство важнее выбранного курса. Прерываем ОДИН раз
         // на удар: сигнал «под атакой» затухает несколько секунд, и без этого флага
         // приказ сгорал бы каждый тик, пока юнит под огнём, — то есть новый приказ

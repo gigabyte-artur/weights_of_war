@@ -101,7 +101,7 @@ public class Evolution
             if (unit.getNeuroNet() != null)
             {
                 parents.add(unit.getNeuroNet());
-                parentFits.add(unit.getFit());
+                parentFits.add(unit.getSelectionFit());
             }
         }
         if (coreNets != null)
@@ -121,7 +121,7 @@ public class Evolution
         if (enemyUnit != null && enemyUnit.getNeuroNet() != null)
         {
             parents.add(enemyUnit.getNeuroNet());
-            parentFits.add(enemyUnit.getFit());
+            parentFits.add(enemyUnit.getSelectionFit());
         }
 
         ArrayList<NeuroNet> offspring = new ArrayList<NeuroNet>();
@@ -216,7 +216,7 @@ public class Evolution
             if (unit.getNeuroNet() != null)
             {
                 candidates.add(unit.getNeuroNet().Copy());
-                candidateFits.add(unit.getFit());
+                candidateFits.add(unit.getSelectionFit());
             }
         }
 
