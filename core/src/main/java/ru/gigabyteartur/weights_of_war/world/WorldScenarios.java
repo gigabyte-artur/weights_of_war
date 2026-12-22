@@ -87,6 +87,12 @@ public final class WorldScenarios
                 WorldRules.Standard(), null, false, 0f).UseStandardSaves();
     }
 
+    // Все миры в порядке показа окном выбора: duel первым, дефолт по таймеру — small.
+    public static List<WorldScenario> All()
+    {
+        return Arrays.asList(Duel(), Small(), Large(), WithBarbarians(Small()), RetreatExperiment(), Legacy());
+    }
+
     public static WorldScenario Find(String id)
     {
         switch (id)

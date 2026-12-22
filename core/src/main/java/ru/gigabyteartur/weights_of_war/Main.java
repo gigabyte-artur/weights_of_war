@@ -26,6 +26,7 @@ import ru.gigabyteartur.weights_of_war.ui.Effects;
 import ru.gigabyteartur.weights_of_war.ui.GameFonts;
 import ru.gigabyteartur.weights_of_war.ui.NeuroNetOverlay;
 import ru.gigabyteartur.weights_of_war.ui.UiTheme;
+import ru.gigabyteartur.weights_of_war.ui.WorldSelectOverlay;
 import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
 import ru.gigabyteartur.weights_of_war.units.UnitPriest;
 import ru.gigabyteartur.weights_of_war.world.RunOptions;
@@ -69,6 +70,8 @@ public class Main extends ApplicationAdapter {
 
     private final WorldScenario scenario;
     private final RunOptions options;
+    private WorldSelectOverlay worldSelect;                 // Окно выбора мира, пока мир не задан явно.
+    private InputAdapter inputAdapter;                      // Адаптер ввода; мультиплексер собирается в StartWorld.
 
     public Main() {
         this(WorldScenarios.Small(), new RunOptions());
@@ -82,31 +85,36 @@ public class Main extends ApplicationAdapter {
     @Override
     public void create() {
         batch = new SpriteBatch();
-        world = WorldFactory.Create(scenario, options);
-        commandPanel = new CommandPanel();
         grassTexture = TextureCache.GetTexture("grass.png", true);
-
-        // Камера мира: OrthographicCamera + вьюпорт, занимающий только свободную от
-        // командной панели область экрана (справа от неё).
-        camera = new OrthographicCamera();
-        viewport = new FitViewport(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), camera);
-        cameraController = new RtsCameraController(camera, viewport);
-        cameraController.setMapBounds(new Rectangle(0, 0, GameWorld.MAP_WIDTH, GameWorld.MAP_HEIGHT));
-        cameraController.updateViewport(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(),
-                GameWorld.COMMAND_PANEL_WIDTH);
-        cameraController.centerOn(GameWorld.MAP_WIDTH / 2f, GameWorld.MAP_HEIGHT / 2f);
-
-        // Оверлей летописи строится после камеры: клик по строке ленты центрирует
-        // камеру на событии, и без контроллера он остался бы просто подписью.
-        chronicleOverlay = new ChronicleOverlay(world, cameraController);
 
         // Отдельная экранная камера для UI (панель, кнопки, текст) — не зависит от камеры мира.
         uiCamera = new OrthographicCamera();
         uiCamera.setToOrtho(false, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
 
-        InputAdapter selectionAdapter = new InputAdapter() {
+        if (scenario != null)
+        {
+            StartWorld(scenario);
+        }
+        else
+        {
+            // Мир не задан: до выбора в окне все кадры занимается только оверлеем.
+            worldSelect = new WorldSelectOverlay();
+        }
+
+        inputAdapter = new InputAdapter() {
             @Override
             public boolean touchDown(int screenX, int screenY, int pointer, int button) {
+                // Пока мир не выбран, клик относится только к окну выбора.
+                if (worldSelect != null)
+                {
+                    WorldScenario chosen = worldSelect.HandleClick(screenX, Gdx.graphics.getHeight() - screenY);
+                    if (chosen != null)
+                    {
+                        worldSelect = null;
+                        StartWorld(chosen);
+                    }
+                    return true;
+                }
                 float y = Gdx.graphics.getHeight() - screenY;
                 neuroNetOverlay.UpdateSelection(selectedUnit);
                 if (neuroNetOverlay.HandleClick(screenX, y)) {
@@ -175,6 +183,15 @@ public class Main extends ApplicationAdapter {
 
             @Override
             public boolean keyDown(int keycode) {
+                // Пока мир не выбран, клавиши относятся только к окну выбора: Esc выходит.
+                if (worldSelect != null)
+                {
+                    if (keycode == Input.Keys.ESCAPE)
+                    {
+                        Gdx.app.exit();
+                    }
+                    return true;
+                }
                 if (keycode == Input.Keys.ESCAPE) {
                     if (neuroNetOverlay.HandleKey(keycode)) {
                         return true;
@@ -208,11 +225,54 @@ public class Main extends ApplicationAdapter {
 
             @Override
             public boolean scrolled(float amountX, float amountY) {
+                if (worldSelect != null)
+                {
+                    return true;
+                }
                 return neuroNetOverlay.Contains(Gdx.input.getX(), Gdx.graphics.getHeight() - Gdx.input.getY());
             }
         };
 
-        Gdx.input.setInputProcessor(new InputMultiplexer(selectionAdapter, cameraController));
+        // Мультиплексер с контроллером камеры возможен только после StartWorld;
+        // во время выбора мира процессор — один адаптер.
+        if (cameraController != null)
+        {
+            Gdx.input.setInputProcessor(new InputMultiplexer(inputAdapter, cameraController));
+        }
+        else
+        {
+            Gdx.input.setInputProcessor(inputAdapter);
+        }
+    }
+
+    // Сборка мира по выбранному сценарию: ядра, панель, камера мира и летопись.
+    // Вызывается из create() (мир задан явно) или из окна выбора — из render()/touchDown().
+    private void StartWorld(WorldScenario chosen)
+    {
+        world = WorldFactory.Create(chosen, options);
+        commandPanel = new CommandPanel();
+
+        // Камера мира: OrthographicCamera + вьюпорт, занимающий только свободную от
+        // командной панели область экрана (справа от неё).
+        camera = new OrthographicCamera();
+        viewport = new FitViewport(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), camera);
+        cameraController = new RtsCameraController(camera, viewport);
+        cameraController.setMapBounds(new Rectangle(0, 0, GameWorld.MAP_WIDTH, GameWorld.MAP_HEIGHT));
+        cameraController.updateViewport(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(),
+                GameWorld.COMMAND_PANEL_WIDTH);
+        cameraController.centerOn(GameWorld.MAP_WIDTH / 2f, GameWorld.MAP_HEIGHT / 2f);
+
+        // Оверлей летописи строится после камеры: клик по строке ленты центрирует
+        // камеру на событии, и без контроллера он остался бы просто подписью.
+        chronicleOverlay = new ChronicleOverlay(world, cameraController);
+        battleBeginTimer = 0f;
+
+        // Выбор мира мог запустить мир из обработчика клика: процессор заменяется
+        // на мультиплексер, чтобы контроллер камеры снова получал события.
+        if (inputAdapter != null)
+        {
+            Gdx.input.setInputProcessor(new InputMultiplexer(inputAdapter, cameraController));
+        }
     }
 
     // Запоминает нажатую кнопку, чтобы панель показала состояние «утоплена» в этом же кадре.
@@ -255,6 +315,27 @@ public class Main extends ApplicationAdapter {
         ScreenUtils.clear(0.05f, 0.05f, 0.07f, 1f);
 
         float delta = Gdx.graphics.getDeltaTime();
+
+        // Фаза выбора мира: мир ещё не создан, кадр — только оверлей поверх тьмы.
+        // По истечении таймера оверлей сам выбирает мир по умолчанию.
+        if (world == null)
+        {
+            WorldScenario timedOut = worldSelect.Update(delta);
+            if (timedOut != null)
+            {
+                worldSelect = null;
+                StartWorld(timedOut);
+            }
+            else
+            {
+                batch.setProjectionMatrix(uiCamera.combined);
+                batch.begin();
+                worldSelect.Show(batch);
+                batch.end();
+                return;
+            }
+        }
+
         battleBeginTimer += delta;
         world.Update();
         neuroNetOverlay.UpdateSelection(selectedUnit);
@@ -435,8 +516,12 @@ public class Main extends ApplicationAdapter {
     @Override
     public void resize(int width, int height)
     {
-        // Мир занимает только область справа от командной панели.
-        cameraController.updateViewport(width, height, GameWorld.COMMAND_PANEL_WIDTH);
+        // Мир может ещё не быть создан (окно выбора мира): контроллер камеры отсутствует.
+        if (cameraController != null)
+        {
+            // Мир занимает только область справа от командной панели.
+            cameraController.updateViewport(width, height, GameWorld.COMMAND_PANEL_WIDTH);
+        }
         uiCamera.setToOrtho(false, width, height);
     }
 
@@ -571,7 +656,10 @@ public class Main extends ApplicationAdapter {
 
     @Override
     public void dispose() {
-        world.SaveBestNetworks();
+        if (world != null)
+        {
+            world.SaveBestNetworks();
+        }
         batch.dispose();
         GameFonts.dispose();
         UiTheme.dispose();
