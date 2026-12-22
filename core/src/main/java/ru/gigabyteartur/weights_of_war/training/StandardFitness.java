@@ -16,11 +16,12 @@ public final class StandardFitness implements FitnessPolicy
         return score;
     }
 
-    // Жрец кормится только лечением: за урон и захват его учить бессмысленно.
+    // Жрец кормится только лечением и близостью к раненым: за урон и захват его учить бессмысленно.
     private static int PriestScore(int value, BattleUnitCommon.FitType type)
     {
         int score = 0;
         if (type == BattleUnitCommon.FitType.HEALED_ALLIES) score = value;
+        else if (type == BattleUnitCommon.FitType.NEAR_WOUNDED) score = value;
         return score;
     }
 

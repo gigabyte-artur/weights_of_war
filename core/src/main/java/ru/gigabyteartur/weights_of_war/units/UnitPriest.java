@@ -27,21 +27,26 @@ public class UnitPriest extends BattleUnitCommon
     public final static int DEFAULT_SPEED = 90;             // Скорость юнита по умолчанию.
     public final static int DEFAULT_DAMAGE = 0;             // Урон.
     public final static int DEFAULT_ATTACK_RANGE = 0;       // Дальность атаки.
-    public final static int DEFAULT_SIGHT_RANGE = 150;      // Дальность обзора; он же радиус лечения.
+    public final static int DEFAULT_SIGHT_RANGE = 150;      // Дальность обзора; он же радиус лечения. Как у бойцов и меньше разведчика.
+
     public final static int DEFAULT_ARMOR = 0;              // Броня юнита по умолчанию.
 
     public final static float HEAL_PER_SECOND = 2f;         // Скорость лечения, HP/сек.
     public final static float MANA_PER_HEAL = 1f;           // Расход маны за 1 HP лечения.
     public final static float MANA_MAX = 2f * UnitSwordman.DEFAULT_HP * MANA_PER_HEAL;              // Максимальная мана (200).
-    public final static float MANA_REGEN_PER_SECOND = MANA_MAX / (2f * BuildingCore.PRODUCTION_INTERVAL); // Реген маны (≈6.67).
+    public final static float MANA_REGEN_PER_SECOND = MANA_MAX / (2f * BuildingCore.PRODUCTION_INTERVAL); // Реген маны (≈1.67 HP/сек).
+    public final static float MIN_MANA_TO_HEAL = 10f;       // Порог маны, ниже которого лечение невозможно.
     public final static int MAX_HEALERS_PER_TARGET = 3;     // Максимум жрецов, одновременно лечащих одну цель.
     public final static float HEAL_INTERRUPT_DURATION = 0.5f; // Длительность прерывания лечения при получении урона, сек.
+    public final static int HEAL_FIT_MULTIPLIER = 4;        // Множитель фита за факт лечения (критический союзник удваивает сверх него).
+    public final static int NEAR_WOUNDED_FIT_PER_SECOND = 10; // Фит за игровую секунду, когда раненый союзник в поле зрения и маны хватает.
 
     private float mana = MANA_MAX;               // Текущая мана.
     private float manaRemainder = 0f;            // Накопленная дробная мана для регена.
     private boolean healingThisTick = false;     // Лечил ли жрец в текущем тике.
     private BattleUnitCommon healTarget;         // Текущая цель лечения.
     private float healInterruptTimer = 0f;       // Оставшееся время прерывания лечения после урона.
+    private float nearWoundedTimer = 0f;         // Накопленные игровые секунды для проверки близости раненых.
 
     public UnitPriest()
     {
@@ -141,6 +146,19 @@ public class UnitPriest extends BattleUnitCommon
             healInterruptTimer = Math.max(0f, healInterruptTimer - Gdx.graphics.getDeltaTime() * world.getGameSpeed());
         }
 
+        // Награда за близость к раненым: раз в игровую секунду, если раненый союзник,
+        // которого жрец реально видит и мог бы полечить, в радиусе обзора, а маны хватает
+        // на лечение. Это тот же критерий, что у приказа лечения, — никаких внешних подсказок.
+        nearWoundedTimer += Gdx.graphics.getDeltaTime() * world.getGameSpeed();
+        if (nearWoundedTimer >= 1f)
+        {
+            nearWoundedTimer -= 1f;
+            if (CanSenseWoundedAlly(world))
+            {
+                IncreaseFit(NEAR_WOUNDED_FIT_PER_SECOND, FitType.NEAR_WOUNDED);
+            }
+        }
+
         if (!healingThisTick)
         {
             manaRemainder += MANA_REGEN_PER_SECOND * Gdx.graphics.getDeltaTime() * world.getGameSpeed();
@@ -151,6 +169,22 @@ public class UnitPriest extends BattleUnitCommon
                 setMana(mana + regen);
             }
         }
+    }
+
+    // Видит ли жрец раненого союзника, которого сам мог бы полечить: тот же поиск цели,
+    // что использует приказ лечения (радиус обзора, фильтрация по лимиту целителей).
+    private boolean CanSenseWoundedAlly(GameWorld world)
+    {
+        boolean visible = false;
+        if (mana > MIN_MANA_TO_HEAL)
+        {
+            BattleUnitCommon wounded = world.FindMostWoundedAlly(this, getSightRange(), MAX_HEALERS_PER_TARGET);
+            if (wounded != null)
+            {
+                visible = true;
+            }
+        }
+        return visible;
     }
 
     // Свои сенсоры жреца: 4 направления к раненым союзникам + процент маны. Входят в сеть
@@ -318,6 +352,7 @@ public class UnitPriest extends BattleUnitCommon
         this.manaRemainder = 0f;
         this.healTarget = null;
         this.healInterruptTimer = 0f;
+        this.nearWoundedTimer = 0f;
     }
 
     // Цвет фона класса: жёлтый.

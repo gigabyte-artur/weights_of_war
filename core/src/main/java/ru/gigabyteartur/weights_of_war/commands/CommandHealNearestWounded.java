@@ -29,7 +29,7 @@ public class CommandHealNearestWounded extends CommandUnit
         }
 
         // Нет маны — команда завершается, жрец простаивает и копит ману.
-        if (priest.getMana() <= 10)
+        if (priest.getMana() <= UnitPriest.MIN_MANA_TO_HEAL)
         {
             priest.setHealTarget(null);
             return true;
@@ -67,15 +67,24 @@ public class CommandHealNearestWounded extends CommandUnit
                 target.setHealth(target.getHealth() + actual);
                 priest.setMana(priest.getMana() - actual * UnitPriest.MANA_PER_HEAL);
 
-                // Двойной фитнесс за лечение критически раненого юнита (менее 20% здоровья).
-                int fitValue = criticalTarget ? actual * 2 : actual;
-                priest.IncreaseFit(fitValue, BattleUnitCommon.FitType.HEALED_ALLIES);
+                priest.IncreaseFit(HealFitValue(actual, criticalTarget), BattleUnitCommon.FitType.HEALED_ALLIES);
             }
         }
 
         // Канал активен — блокируем реген маны в этом тике.
         priest.setHealingThisTick(true);
         return false;
+    }
+
+    // Фит за факт лечения: множитель за applied-HP, еще ×2 за критически раненую цель.
+    private static int HealFitValue(int actual, boolean criticalTarget)
+    {
+        int fitValue = actual * UnitPriest.HEAL_FIT_MULTIPLIER;
+        if (criticalTarget)
+        {
+            fitValue = fitValue * 2;
+        }
+        return fitValue;
     }
 
     @Override
