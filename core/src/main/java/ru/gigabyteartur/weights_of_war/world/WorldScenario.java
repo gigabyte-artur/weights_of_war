@@ -1,6 +1,7 @@
 package ru.gigabyteartur.weights_of_war.world;
 
 import com.badlogic.gdx.graphics.Color;
+import ru.gigabyteartur.weights_of_war.GameWorld;
 import ru.gigabyteartur.weights_of_war.training.TrainingProfile;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -49,18 +50,30 @@ public final class WorldScenario
     private final boolean randomCores;
     private final float timeLimitSeconds;
     private final boolean standardSaves;
+    private final int mapWidth;
+    private final int mapHeight;
 
     public WorldScenario(String id, String name, List<CoreSpec> cores, WorldRules rules,
                          TrainingProfile training, boolean randomCores, float timeLimitSeconds)
     {
-        this(id, name, cores, rules, training, randomCores, timeLimitSeconds, false);
+        this(id, name, cores, rules, training, randomCores, timeLimitSeconds, false,
+                GameWorld.MAP_WIDTH, GameWorld.MAP_HEIGHT);
     }
 
     private WorldScenario(String id, String name, List<CoreSpec> cores, WorldRules rules,
                           TrainingProfile training, boolean randomCores, float timeLimitSeconds, boolean standardSaves)
     {
+        this(id, name, cores, rules, training, randomCores, timeLimitSeconds, standardSaves,
+                GameWorld.MAP_WIDTH, GameWorld.MAP_HEIGHT);
+    }
+
+    private WorldScenario(String id, String name, List<CoreSpec> cores, WorldRules rules,
+                          TrainingProfile training, boolean randomCores, float timeLimitSeconds,
+                          boolean standardSaves, int mapWidth, int mapHeight)
+    {
         if (!id.matches("[a-z0-9][a-z0-9-]*")) throw new IllegalArgumentException("Invalid scenario id: " + id);
         if (cores.isEmpty()) throw new IllegalArgumentException("A scenario needs at least one core");
+        if (mapWidth <= 0 || mapHeight <= 0) throw new IllegalArgumentException("Map size must be positive: " + mapWidth + "x" + mapHeight);
         this.id = id;
         this.name = Objects.requireNonNull(name);
         this.cores = Collections.unmodifiableList(new ArrayList<>(cores));
@@ -69,28 +82,37 @@ public final class WorldScenario
         this.randomCores = randomCores;
         this.timeLimitSeconds = timeLimitSeconds;
         this.standardSaves = standardSaves;
+        this.mapWidth = mapWidth;
+        this.mapHeight = mapHeight;
     }
 
     WorldScenario UseStandardSaves()
     {
-        return new WorldScenario(id, name, cores, rules, training, randomCores, timeLimitSeconds, true);
+        return new WorldScenario(id, name, cores, rules, training, randomCores, timeLimitSeconds, true, mapWidth, mapHeight);
     }
 
     public boolean isStandardSaves() { return standardSaves; }
 
     public WorldScenario WithRules(WorldRules rules)
     {
-        return new WorldScenario(id, name, cores, rules, training, randomCores, timeLimitSeconds);
+        return new WorldScenario(id, name, cores, rules, training, randomCores, timeLimitSeconds, false, mapWidth, mapHeight);
     }
 
     public WorldScenario WithTraining(TrainingProfile training)
     {
-        return new WorldScenario(id, name, cores, rules, training, randomCores, timeLimitSeconds);
+        return new WorldScenario(id, name, cores, rules, training, randomCores, timeLimitSeconds, false, mapWidth, mapHeight);
     }
 
     public WorldScenario WithTimeLimit(float seconds)
     {
-        return new WorldScenario(id, name, cores, rules, training, randomCores, seconds);
+        return new WorldScenario(id, name, cores, rules, training, randomCores, seconds, false, mapWidth, mapHeight);
+    }
+
+    // Размер карты сценария в мировых единицах. Отличается от стандарта — мир
+    // пишется в собственный каталог экспериментов (standardSaves сброшен).
+    public WorldScenario WithMapSize(int width, int height)
+    {
+        return new WorldScenario(id, name, cores, rules, training, randomCores, timeLimitSeconds, false, width, height);
     }
 
     public String getId() { return id; }
@@ -100,4 +122,6 @@ public final class WorldScenario
     public TrainingProfile getTraining() { return training; }
     public boolean isRandomCores() { return randomCores; }
     public float getTimeLimitSeconds() { return timeLimitSeconds; }
+    public int getMapWidth() { return mapWidth; }
+    public int getMapHeight() { return mapHeight; }
 }

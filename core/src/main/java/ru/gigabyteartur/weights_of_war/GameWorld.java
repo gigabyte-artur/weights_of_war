@@ -349,8 +349,8 @@ public class GameWorld {
             networkDirectory = new File(DefaultSavesDirectory(), "experiments" + File.separator + scenario.getId()).getPath();
         worldLeft = 0;
         worldBottom = 0;
-        worldRight = MAP_WIDTH;
-        worldTop = MAP_HEIGHT;
+        worldRight = scenario.getMapWidth();
+        worldTop = scenario.getMapHeight();
         setGameSpeed(options.getGameSpeed());
         maxGenerations = options.getMaxGenerations();
         timeLimitSeconds = options.TimeLimit(scenario);
@@ -369,13 +369,13 @@ public class GameWorld {
     // Мировая X-координата левого верхнего угла ядра по доле карты.
     int CoreX(float frac)
     {
-        return (int) Math.round(frac * (MAP_WIDTH - BuildingCore.DEFAULT_WIDTH));
+        return (int) Math.round(frac * (worldRight - BuildingCore.DEFAULT_WIDTH));
     }
 
     // Мировая Y-координата левого верхнего угла ядра по доле карты.
     int CoreY(float frac)
     {
-        return (int) Math.round(frac * (MAP_HEIGHT - BuildingCore.DEFAULT_HEIGHT));
+        return (int) Math.round(frac * (worldTop - BuildingCore.DEFAULT_HEIGHT));
     }
 
     // Ставит ядро в случайную точку карты, не ближе MIN_CORE_DISTANCE к центру каждого

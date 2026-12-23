@@ -25,7 +25,7 @@ public class WorldSelectOverlay
     public static final String DEFAULT_ID = "small";
 
     private static final int CARD_COLUMNS = 3;
-    private static final int CARD_ROWS = 2;
+    private static final int CARD_ROWS = 3;
     private static final float CARD_GAP = 16f;
     private static final float PANEL_PADDING = 28f;
     private static final float PANEL_TOP_RESERVE = 120f;    // заголовок + подпись
@@ -270,6 +270,7 @@ public class WorldSelectOverlay
     {
         Map<String, String> descriptions = new HashMap<>();
         descriptions.put("duel", "Двое на двоих: без башен, варваров и нейтралов");
+        descriptions.put("duel-corners", "Двое в углах карты 4000×4000, с башнями фракций");
         descriptions.put("small", "Четыре ядра, случайные позиции, стандартные правила");
         descriptions.put("large", "Десять ядер — все фракции с командами");
         descriptions.put("small-barbarians", "Четыре ядра плюс лагеря варваров");

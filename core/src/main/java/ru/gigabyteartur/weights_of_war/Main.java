@@ -156,7 +156,7 @@ public class Main extends ApplicationAdapter {
                 // Клик по командной панели — не область боя.
                 if (screenX < GameWorld.COMMAND_PANEL_WIDTH) {
                     // Клик по мини-карте: центрируем камеру мира на выбранной точке.
-                    Vector2 minimapPoint = commandPanel.GetMiniMap().ScreenClickToWorld(screenX, (int) y);
+                    Vector2 minimapPoint = commandPanel.GetMiniMap().ScreenClickToWorld(world, screenX, (int) y);
                     if (minimapPoint != null) {
                         cameraController.centerOn(minimapPoint.x, minimapPoint.y);
                     }
@@ -257,10 +257,10 @@ public class Main extends ApplicationAdapter {
         camera = new OrthographicCamera();
         viewport = new FitViewport(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), camera);
         cameraController = new RtsCameraController(camera, viewport);
-        cameraController.setMapBounds(new Rectangle(0, 0, GameWorld.MAP_WIDTH, GameWorld.MAP_HEIGHT));
+        cameraController.setMapBounds(new Rectangle(0, 0, world.getWorldRight(), world.getWorldTop()));
         cameraController.updateViewport(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(),
                 GameWorld.COMMAND_PANEL_WIDTH);
-        cameraController.centerOn(GameWorld.MAP_WIDTH / 2f, GameWorld.MAP_HEIGHT / 2f);
+        cameraController.centerOn(world.getWorldRight() / 2f, world.getWorldTop() / 2f);
 
         // Оверлей летописи строится после камеры: клик по строке ленты центрирует
         // камеру на событии, и без контроллера он остался бы просто подписью.
@@ -610,8 +610,8 @@ public class Main extends ApplicationAdapter {
 
         float left = Math.max(0f, grassVisible.x);
         float bottom = Math.max(0f, grassVisible.y);
-        float right = Math.min(GameWorld.MAP_WIDTH, grassVisible.x + grassVisible.width);
-        float top = Math.min(GameWorld.MAP_HEIGHT, grassVisible.y + grassVisible.height);
+        float right = Math.min(world.getWorldRight(), grassVisible.x + grassVisible.width);
+        float top = Math.min(world.getWorldTop(), grassVisible.y + grassVisible.height);
         if (right <= left || top <= bottom)
         {
             return;
@@ -639,8 +639,8 @@ public class Main extends ApplicationAdapter {
     // Рамка поля боя: тёмная подложка снаружи, латунная линия по краю карты.
     private void drawWorldBorder(SpriteBatch batch)
     {
-        float w = GameWorld.MAP_WIDTH;
-        float h = GameWorld.MAP_HEIGHT;
+        float w = world.getWorldRight();
+        float h = world.getWorldTop();
         float t = BATTLE_EDGE;
 
         UiTheme.rect(batch, -t * 2f, -t * 2f, w + t * 4f, t * 2f, UiTheme.SHADOW);

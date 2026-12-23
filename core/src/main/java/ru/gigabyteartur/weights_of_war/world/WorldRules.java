@@ -83,6 +83,16 @@ public final class WorldRules
                 healthRegenPerSecond, interruptOrdersOnThreat, attackedRegenDivisor, woundedSpeedMultiplier);
     }
 
+    // Пассивный доход ядра в игровую секунду, независимый от убийств и золотых шахт.
+    // В дуэльных мирах без шахт он не даёт экономике встать, если юниты не успевают
+    // подраться и золото с убийств не приходит.
+    public WorldRules WithGoldIncome(float incomePerSecond)
+    {
+        return new WorldRules(towers, barbarians, neutralCounts, waveCounts, coreHealth, startGold,
+                incomePerSecond, productionCooldown, healthRegenPerSecond, interruptOrdersOnThreat,
+                attackedRegenDivisor, woundedSpeedMultiplier);
+    }
+
     public WorldRules WithCoreHealth(int health)
     {
         return new WorldRules(towers, barbarians, neutralCounts, waveCounts, health, startGold,

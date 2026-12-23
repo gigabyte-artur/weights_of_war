@@ -36,13 +36,13 @@ public class WorldSelectOverlayTest extends HeadlessGdxTest
     public void overlayListsEveryWorldInDisplayOrder()
     {
         List<WorldScenario> worlds = WorldScenarios.All();
-        assertEquals(List.of("duel", "small", "large", "small-barbarians", "retreat", "legacy"),
+        assertEquals(List.of("duel", "duel-corners", "small", "large", "small-barbarians", "retreat", "legacy"),
                 worlds.stream().map(WorldScenario::getId).collect(java.util.stream.Collectors.toList()));
-        for (String id : List.of("duel", "small", "large", "barbarians", "retreat", "legacy"))
+        for (String id : List.of("duel", "duel-corners", "small", "large", "barbarians", "retreat", "legacy"))
         {
             assertNotNull(WorldScenarios.Find(id));
         }
-        assertEquals(6, worlds.size());
+        assertEquals(7, worlds.size());
     }
 
     // Дефолт по таймеру — small: до 10 секунд выбора нет, на 10-й секунде
@@ -74,7 +74,7 @@ public class WorldSelectOverlayTest extends HeadlessGdxTest
 
         // Повторный клик по другой карточке не перетирает уже сделанный выбор.
         overlay.Update(0.1f);
-        Rectangle lastCard = overlay.GetCardBounds(5);
+        Rectangle lastCard = overlay.GetCardBounds(WorldScenarios.All().size() - 1);
         WorldScenario again = overlay.HandleClick(lastCard.getX() + 10f, lastCard.getY() + 10f);
         assertEquals("duel", again.getId());
     }

@@ -101,7 +101,7 @@ public class MiniMap
         UiTheme.rect(batch, x, y, w, h, UiTheme.MINIMAP_BG);
         drawGrid(batch, x, y, w, h);
 
-        Rectangle view = viewRectOnMap(map, visibleWorld);
+        Rectangle view = viewRectOnMap(map, world, visibleWorld);
         if (view != null)
         {
             UiTheme.rect(batch, view.x, view.y, view.width, view.height, INSIDE_VIEW);
@@ -115,7 +115,7 @@ public class MiniMap
             }
 
             BattleObject battleObject = (BattleObject) object;
-            WorldToMinimap(map,
+            WorldToMinimap(map, world,
                     object.getX() + object.getWidth() / 2f,
                     object.getY() + object.getHeight() / 2f,
                     point);
@@ -126,7 +126,7 @@ public class MiniMap
 
         if (selected != null && !selected.IsDead())
         {
-            WorldToMinimap(map,
+            WorldToMinimap(map, world,
                     selected.getX() + selected.getWidth() / 2f,
                     selected.getY() + selected.getHeight() / 2f,
                     point);
@@ -288,13 +288,13 @@ public class MiniMap
 
     // Рамка вида в координатах мини-карты; null, если видимой области нет или она
     // целиком вышла за пределы карты.
-    private Rectangle viewRectOnMap(Rectangle map, Rectangle visibleWorld)
+    private Rectangle viewRectOnMap(Rectangle map, GameWorld world, Rectangle visibleWorld)
     {
         if (visibleWorld == null)
         {
             return null;
         }
-        Rectangle view = WorldRectToMinimap(map, visibleWorld, viewRect);
+        Rectangle view = WorldRectToMinimap(map, world, visibleWorld, viewRect);
         if (view.width <= 0f || view.height <= 0f)
         {
             return null;
@@ -304,30 +304,31 @@ public class MiniMap
 
     // Переводит мировую точку в координаты мини-карты: X масштабируется по ширине карты,
     // Y — по высоте без инверсии, поэтому север мира (+Y) попадает в верх мини-карты.
-    public static Vector2 WorldToMinimap(Rectangle bounds, float worldX, float worldY, Vector2 out)
+    // Размер карты берётся у мира: сценарии живут не только на стандартной карте.
+    public static Vector2 WorldToMinimap(Rectangle bounds, GameWorld world, float worldX, float worldY, Vector2 out)
     {
         return out.set(
-                bounds.x + worldX / GameWorld.MAP_WIDTH * bounds.width,
-                bounds.y + worldY / GameWorld.MAP_HEIGHT * bounds.height);
+                bounds.x + worldX / world.getWorldRight() * bounds.width,
+                bounds.y + worldY / world.getWorldTop() * bounds.height);
     }
 
     // Переводит точку мини-карты (экранные координаты, Y снизу вверх) обратно в мир.
     // Обратна WorldToMinimap: клик по точке возвращает ровно ту часть карты, которую она изображает.
-    public static Vector2 MinimapToWorld(Rectangle bounds, float screenX, float screenY, Vector2 out)
+    public static Vector2 MinimapToWorld(Rectangle bounds, GameWorld world, float screenX, float screenY, Vector2 out)
     {
         return out.set(
-                (screenX - bounds.x) / bounds.width * GameWorld.MAP_WIDTH,
-                (screenY - bounds.y) / bounds.height * GameWorld.MAP_HEIGHT);
+                (screenX - bounds.x) / bounds.width * world.getWorldRight(),
+                (screenY - bounds.y) / bounds.height * world.getWorldTop());
     }
 
     // Переводит мировой прямоугольник (видимую область камеры) в координаты мини-карты.
     // Часть прямоугольника за пределами карты обрезается по границам мини-карты.
-    public static Rectangle WorldRectToMinimap(Rectangle bounds, Rectangle worldRect, Rectangle out)
+    public static Rectangle WorldRectToMinimap(Rectangle bounds, GameWorld world, Rectangle worldRect, Rectangle out)
     {
-        float left = bounds.x + worldRect.x / GameWorld.MAP_WIDTH * bounds.width;
-        float right = bounds.x + (worldRect.x + worldRect.width) / GameWorld.MAP_WIDTH * bounds.width;
-        float bottom = bounds.y + worldRect.y / GameWorld.MAP_HEIGHT * bounds.height;
-        float top = bounds.y + (worldRect.y + worldRect.height) / GameWorld.MAP_HEIGHT * bounds.height;
+        float left = bounds.x + worldRect.x / world.getWorldRight() * bounds.width;
+        float right = bounds.x + (worldRect.x + worldRect.width) / world.getWorldRight() * bounds.width;
+        float bottom = bounds.y + worldRect.y / world.getWorldTop() * bounds.height;
+        float top = bounds.y + (worldRect.y + worldRect.height) / world.getWorldTop() * bounds.height;
 
         float maxX = bounds.x + bounds.width;
         float maxY = bounds.y + bounds.height;
@@ -342,13 +343,13 @@ public class MiniMap
 
     // Обрабатывает клик по мини-карте: если клик попал в её границы, возвращает
     // мировые координаты соответствующей точки карты, иначе null.
-    public Vector2 ScreenClickToWorld(int screenX, int flippedY)
+    public Vector2 ScreenClickToWorld(GameWorld world, int screenX, int flippedY)
     {
         Rectangle map = bounds();
         if (!map.contains(screenX, flippedY))
         {
             return null;
         }
-        return MinimapToWorld(map, screenX, flippedY, new Vector2());
+        return MinimapToWorld(map, world, screenX, flippedY, new Vector2());
     }
 }

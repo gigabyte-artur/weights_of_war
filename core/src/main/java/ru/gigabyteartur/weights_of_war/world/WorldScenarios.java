@@ -19,6 +19,20 @@ public final class WorldScenarios
                         .WithNeutralCounts(0, 0, 0, 0, 0, 0), null, false, 0f);
     }
 
+    // Дуэль на уменьшенной карте: ядра в противоположных углах, башни фракций на месте,
+    // варваров и нейтральных строений нет. Золотых шахт здесь тоже нет, поэтому задан
+    // пассивный доход 100 золота в минуту: если юниты не успевают подраться, экономика
+    // не встанет и волны продолжат выходить.
+    public static WorldScenario DuelCorners()
+    {
+        return new WorldScenario("duel-corners", "Дуэль в углах", Arrays.asList(
+                new WorldScenario.CoreSpec("Red", "Red", Color.RED, 0f, 0f),
+                new WorldScenario.CoreSpec("Cyan", "Cyan", Color.CYAN, 1f, 1f)),
+                WorldRules.Standard().WithBarbarians(false).WithNeutralCounts(0, 0, 0, 0, 0, 0)
+                        .WithGoldIncome(100f / 60f),
+                null, false, 0f).WithMapSize(4000, 4000);
+    }
+
     public static WorldScenario Small()
     {
         return new WorldScenario("small", "Небольшой мир", TeamCores().subList(0, 4),
@@ -90,7 +104,7 @@ public final class WorldScenarios
     // Все миры в порядке показа окном выбора: duel первым, дефолт по таймеру — small.
     public static List<WorldScenario> All()
     {
-        return Arrays.asList(Duel(), Small(), Large(), WithBarbarians(Small()), RetreatExperiment(), Legacy());
+        return Arrays.asList(Duel(), DuelCorners(), Small(), Large(), WithBarbarians(Small()), RetreatExperiment(), Legacy());
     }
 
     public static WorldScenario Find(String id)
@@ -98,13 +112,14 @@ public final class WorldScenarios
         switch (id)
         {
             case "duel": return Duel();
+            case "duel-corners": return DuelCorners();
             case "small": return Small();
             case "large": return Large();
             case "barbarians": return WithBarbarians(Small());
             case "retreat": return RetreatExperiment();
             case "legacy": return Legacy();
             default: throw new IllegalArgumentException("Unknown scenario: " + id
-                    + ". Available: duel, small, large, barbarians, retreat, legacy");
+                    + ". Available: duel, duel-corners, small, large, barbarians, retreat, legacy");
         }
     }
 

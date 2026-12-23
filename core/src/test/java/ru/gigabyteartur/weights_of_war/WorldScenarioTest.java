@@ -327,4 +327,73 @@ class WorldScenarioTest extends HeadlessGdxTest
     {
         assertThrows(IllegalArgumentException.class, () -> WorldScenarios.Find("missing"));
     }
+
+    @Test
+    void duelCornersWorldPlacesTwoCoresInOppositeCornersOfSmallMap()
+    {
+        GameWorld world = WorldFactory.Create(WorldScenarios.DuelCorners(), options());
+
+        assertEquals(4000, world.getWorldRight());
+        assertEquals(4000, world.getWorldTop());
+
+        ArrayList<BuildingCore> created = cores(world);
+        assertEquals(2, created.size());
+        int bottomLeft = 0;
+        int topRight = 0;
+        for (BuildingCore core : created)
+        {
+            if (core.getX() == 0 && core.getY() == 0)
+            {
+                bottomLeft++;
+            }
+            if (core.getX() + core.getWidth() == 4000 && core.getY() + core.getHeight() == 4000)
+            {
+                topRight++;
+            }
+        }
+        assertEquals(1, bottomLeft);
+        assertEquals(1, topRight);
+
+        // Только ядра и башни фракций: нейтральных строений и лагерей варваров нет.
+        assertEquals(2, world.GetUnits().stream().filter(BuildingTower.class::isInstance).count());
+        assertEquals(4, world.GetUnits().size());
+    }
+
+    @Test
+    void duelCornersRulesCarryFlatGoldIncomeThatOldDuelLacks()
+    {
+        // 100 золота в минуту = 100/60 в игровую секунду. Старая дуэль пассивного
+        // дохода не получает: её ядра близко, юниты подраться успевают сразу, и
+        // доход приходит с убийств.
+        assertEquals(100f / 60f, WorldScenarios.DuelCorners().getRules().getGoldPerSecond(), 1e-4f);
+        assertEquals(0f, WorldScenarios.Duel().getRules().getGoldPerSecond(), 1e-4f);
+    }
+
+    @Test
+    void duelCornersCoreEarnsFlatHundredGoldPerGameMinute()
+    {
+        Graphics previous = Gdx.graphics;
+        Gdx.graphics = (Graphics) Proxy.newProxyInstance(Graphics.class.getClassLoader(),
+                new Class<?>[]{Graphics.class}, (proxy, method, args) ->
+                method.getName().equals("getDeltaTime") ? 1f : method.invoke(previous, args));
+        try
+        {
+            GameWorld world = WorldFactory.Create(WorldScenarios.DuelCorners(), options().WithGameSpeed(60f));
+            BuildingCore core = cores(world).get(0);
+            core.setGold(0);
+            // Один кадр = 60 игровых секунд = одна игровая минута: начисляется
+            // ровно 100 золота. На волну золота не хватает — ядро молчит.
+            core.Update(world);
+            assertEquals(100, core.getGold());
+        }
+        finally { Gdx.graphics = previous; }
+    }
+
+    @Test
+    void mapSizeOverrideRejectsNonPositiveValues()
+    {
+        WorldScenario base = WorldScenarios.Duel();
+        assertThrows(IllegalArgumentException.class, () -> base.WithMapSize(0, 4000));
+        assertThrows(IllegalArgumentException.class, () -> base.WithMapSize(4000, -1));
+    }
 }
