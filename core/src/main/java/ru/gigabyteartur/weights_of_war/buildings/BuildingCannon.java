@@ -23,7 +23,7 @@ public class BuildingCannon extends BuildingCapturableNeutral
     public final static int DEFAULT_HEIGHT = 80;             // Высота пушки.
     public final static int DEFAULT_MAX_HEALTH = 500;        // Прочность пушки: её нельзя снизить навсегда.
     public final static float ATTACK_INTERVAL = 30f;         // Интервал между выстрелами, игровых секунд.
-    public final static int BLAST_RADIUS = 100;              // Радиус взрыва, px.
+    public final static int BLAST_RADIUS = 200;              // Радиус взрыва, px.
     // Урон в центре задан через здоровье мечника, а не литералом: «втрое больше прочности
     // мечника» должно переживать ребаланс мечника без рассинхронизации.
     public final static int CENTER_DAMAGE = 3 * UnitSwordman.DEFAULT_HP;

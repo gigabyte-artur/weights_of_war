@@ -143,6 +143,31 @@ public class BuildingCannonTest extends HeadlessGdxTest
                 "здание владельца получает урон по спаду расстояния");
     }
 
+    // Радиус взрыва удвоен до 200 px: жертва в ~143 px от центра попадает под урон,
+    // где при прежних 100 px она оставалась вне поражения. Ожидание считается литералом
+    // 200, а не BuildingCannon.BLAST_RADIUS, иначе тест следовал бы за константой.
+    @Test
+    public void blastReachesVictimBeyondTheFormerRadius()
+    {
+        BuildingCannon cannon = cannonAt(0, 0);
+        UnitSwordman enemy = enemyAt(100, 0);              // центр взрыва: (112.5, 12.5)
+        TestUnit victim = bigUnitAt(250, 0, red, 10000);   // центр: (255, 5) → 142.7 px от взрыва
+        world.AddUnit(cannon);
+        world.AddUnit(enemy);
+        world.AddUnit(victim);
+        cannon.Capture(red);
+        world.UpdateFogOfWar();
+
+        fireOnce(cannon);
+
+        float dx = 255f - 112.5f;
+        float dy = 5f - 12.5f;
+        float distance = (float) Math.sqrt(dx * dx + dy * dy);
+        int expected = Math.round(BuildingCannon.CENTER_DAMAGE * (1f - distance / 200f));
+        assertEquals(10000 - expected, victim.getHealth(),
+                "жертва за пределами прежнего радиуса получает урон по спаду от 200 px");
+    }
+
     // Урон спадает линейно от центра (3 здоровья мечника) к краю (0).
     @Test
     public void blastDamageFallsOffLinearly()
@@ -152,7 +177,7 @@ public class BuildingCannonTest extends HeadlessGdxTest
         TestUnit near = bigUnitAt(120, 0, red, 10000);
         TestUnit mid = bigUnitAt(150, 0, red, 10000);
         TestUnit far = bigUnitAt(195, 0, red, 10000);
-        TestUnit outside = bigUnitAt(300, 0, red, 10000);
+        TestUnit outside = bigUnitAt(400, 0, red, 10000);
         world.AddUnit(cannon);
         world.AddUnit(enemy);
         world.AddUnit(near);
@@ -217,8 +242,8 @@ public class BuildingCannonTest extends HeadlessGdxTest
         int farShots = 0;
         for (int shot = 0; shot < 40; shot++)
         {
-            // Враги в 120 px друг от друга — взрыв одного второго не задевает, но цель
-            // погибает от полного урона в центре, поэтому перед раундом они живы заново.
+            // Перед раундом оба восстанавливаются: залп бьёт по площади и может добить
+            // даже не выбранную цель, а тест измеряет только выбор цели.
             near.setHealth(UnitSwordman.DEFAULT_HP);
             far.setHealth(UnitSwordman.DEFAULT_HP);
             fireOnce(cannon);
