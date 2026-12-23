@@ -299,7 +299,10 @@ class WorldScenarioTest extends HeadlessGdxTest
         {
             GameWorld earning = WorldFactory.Create(WorldScenarios.Duel().WithRules(
                     WorldScenarios.Duel().getRules().WithEconomy(0, 0.5f, 10f)), options().WithGameSpeed(1f));
-            GameWorld normal = WorldFactory.Create(WorldScenarios.Duel(), options().WithGameSpeed(1f));
+            // нулевая ставка для сравнения: Standard теперь даёт 100/мин, поэтому
+            // мир «без дохода» строится явным WithGoldIncome(0).
+            GameWorld normal = WorldFactory.Create(WorldScenarios.Duel().WithRules(
+                    WorldScenarios.Duel().getRules().WithGoldIncome(0f)), options().WithGameSpeed(1f));
             BuildingCore first = cores(earning).get(0);
             BuildingCore second = cores(normal).get(0);
             second.setGold(0);
@@ -360,13 +363,21 @@ class WorldScenarioTest extends HeadlessGdxTest
     }
 
     @Test
-    void duelCornersRulesCarryFlatGoldIncomeThatOldDuelLacks()
+    void allWorldsCarryFlatPassiveGoldIncomeExceptRetreatOverride()
     {
-        // 100 золота в минуту = 100/60 в игровую секунду. Старая дуэль пассивного
-        // дохода не получает: её ядра близко, юниты подраться успевают сразу, и
-        // доход приходит с убийств.
-        assertEquals(100f / 60f, WorldScenarios.DuelCorners().getRules().getGoldPerSecond(), 1e-4f);
-        assertEquals(0f, WorldScenarios.Duel().getRules().getGoldPerSecond(), 1e-4f);
+        // 100 золота в минуту на ядро безусловно — правило Standard() для всех миров.
+        // Стенд retreat задаёт собственную ставку 10/сек явно и остаётся при своём.
+        for (WorldScenario scenario : WorldScenarios.All())
+        {
+            if (scenario.getId().equals("retreat"))
+            {
+                assertEquals(10f, scenario.getRules().getGoldPerSecond(), 1e-4f,
+                        scenario.getId() + " сохраняет свою ставку дохода");
+                continue;
+            }
+            assertEquals(100f / 60f, scenario.getRules().getGoldPerSecond(), 1e-4f,
+                    scenario.getId() + " должен давать 100 золота в минуту");
+        }
     }
 
     @Test

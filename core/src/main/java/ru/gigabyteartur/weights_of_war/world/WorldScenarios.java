@@ -20,16 +20,14 @@ public final class WorldScenarios
     }
 
     // Дуэль на уменьшенной карте: ядра в противоположных углах, башни фракций на месте,
-    // варваров и нейтральных строений нет. Золотых шахт здесь тоже нет, поэтому задан
-    // пассивный доход 100 золота в минуту: если юниты не успевают подраться, экономика
-    // не встанет и волны продолжат выходить.
+    // варваров и нейтральных строений нет. Пассивный доход 100 золота в минуту идёт
+    // из WorldRules.Standard() — как во всех мирах.
     public static WorldScenario DuelCorners()
     {
         return new WorldScenario("duel-corners", "Дуэль в углах", Arrays.asList(
                 new WorldScenario.CoreSpec("Red", "Red", Color.RED, 0f, 0f),
                 new WorldScenario.CoreSpec("Cyan", "Cyan", Color.CYAN, 1f, 1f)),
-                WorldRules.Standard().WithBarbarians(false).WithNeutralCounts(0, 0, 0, 0, 0, 0, 0)
-                        .WithGoldIncome(100f / 60f),
+                WorldRules.Standard().WithBarbarians(false).WithNeutralCounts(0, 0, 0, 0, 0, 0, 0),
                 null, false, 0f).WithMapSize(4000, 4000);
     }
 

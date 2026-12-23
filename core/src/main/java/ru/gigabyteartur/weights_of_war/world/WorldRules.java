@@ -45,7 +45,8 @@ public final class WorldRules
                 GameWorld.ENGINEERS_WORKSHOP_COUNT, GameWorld.CANNON_COUNT}, new int[]{BuildingCore.SWORDMEN_COUNT,
                 BuildingCore.ARCHERS_COUNT, BuildingCore.SHIELDMEN_COUNT, BuildingCore.PRIESTS_COUNT,
                 BuildingCore.SCOUTS_COUNT}, BuildingCore.DEFAULT_MAX_HEALTH, BuildingCore.START_GOLD,
-                0f, BuildingCore.PRODUCTION_COOLDOWN, BattleUnitCommon.HEALTH_REGEN_PER_SECOND, true, 1f, 1f);
+                BuildingCore.GOLD_INCOME_PER_MINUTE / 60f, BuildingCore.PRODUCTION_COOLDOWN,
+                BattleUnitCommon.HEALTH_REGEN_PER_SECOND, true, 1f, 1f);
     }
 
     public WorldRules WithTowers(boolean enabled)

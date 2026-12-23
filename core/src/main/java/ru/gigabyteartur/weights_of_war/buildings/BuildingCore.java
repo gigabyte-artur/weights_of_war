@@ -50,6 +50,7 @@ public class BuildingCore extends BattleBuildingCommon
     public final static int GOLD_REWARD_UNIT = 30;           // Золото ядру за уничтожение вражеского юнита.
     public final static int GOLD_REWARD_TOWER = 1000;        // Золото ядру за разрушение вражеской башни.
     public final static int GOLD_REWARD_CORE = 3000;         // Золото ядру за разрушение вражеского ядра.
+    public final static float GOLD_INCOME_PER_MINUTE = 100f; // Пассивный доход ядра в минуту во всех мирах: подстраховка, чтобы экономика не вставала, когда юниты не успевают подраться и золото с убийств не приходит.
 
     private int gold = START_GOLD;                       // Текущее золото ядра.
     private float incomeRemainder = 0f;
