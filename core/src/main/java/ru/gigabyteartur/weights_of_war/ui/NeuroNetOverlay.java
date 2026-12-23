@@ -219,7 +219,8 @@ public class NeuroNetOverlay
                 boolean blocked = layer.GetIsOutput() && (j == CommandThink.EXCLUDED_NEURON_INDEX
                         || j == CommandThink.NEURON_HEAL_WOUNDED && !(unit instanceof UnitPriest)
                         || j == CommandThink.NEURON_ATTACK_TARGET && unit instanceof UnitPriest);
-                Node node = new Node(layer.GetNeurons().get(j), i, j, label, blocked);
+                Node node = new Node(layer.GetNeurons().get(j), i, j, label, blocked,
+                        layer.GetIsInput(), layer.GetIsOutput());
                 nodes.add(node);
                 nodeByNeuron.put(node.neuron, node);
             }
@@ -258,8 +259,8 @@ public class NeuroNetOverlay
         closeBounds.set(windowBounds.x + w - 42f, windowBounds.y + h - 42f, 28f, 28f);
         weakToggleBounds.set(closeBounds.x - 8f - WEAK_TOGGLE_WIDTH, closeBounds.y,
                 WEAK_TOGGLE_WIDTH, WEAK_TOGGLE_HEIGHT);
-        graphBounds.set(windowBounds.x + 38f, windowBounds.y + 100f,
-                Math.max(1f, w - 76f), Math.max(1f, h - 200f));
+        graphBounds.set(windowBounds.x + 38f, windowBounds.y + 120f,
+                Math.max(1f, w - 76f), Math.max(1f, h - 240f));
         if (network == null)
         {
             return;
@@ -430,6 +431,11 @@ public class NeuroNetOverlay
         font.setColor(UiTheme.LABEL);
         font.draw(batch, UiWidgets.fitText(font, "-1 · 0 · +1 · цвет — значение сигнала · / — недоступный выход",
                 windowBounds.width - 180f), left + 140f, bottom + 33f);
+        font.setColor(UiTheme.VALUE);
+        font.draw(batch, UiWidgets.fitText(font, "Сильнейшие входы: " + TopSignals(nodes, true),
+                windowBounds.width - 36f), left, bottom + 71f);
+        font.draw(batch, UiWidgets.fitText(font, "Сильнейшие выходы: " + TopSignals(nodes, false),
+                windowBounds.width - 36f), left, bottom + 53f);
         String detail = "Наведите на нейрон или связь · обновляется при решениях юнита · Esc — закрыть";
         if (hovered != null)
         {
@@ -443,8 +449,46 @@ public class NeuroNetOverlay
                     + " · сигнал " + number(hoveredEdge.axon.GetSignal());
         }
         font.setColor(UiTheme.VALUE);
-        font.draw(batch, UiWidgets.fitText(font, detail, windowBounds.width - 36f), left, bottom + 66f);
+        font.draw(batch, UiWidgets.fitText(font, detail, windowBounds.width - 36f), left, bottom + 93f);
         font.setColor(Color.WHITE);
+    }
+
+    // Три нейрона с наибольшим положительным сигналом слоя (входы или выходы).
+    static String TopSignals(ArrayList<Node> nodes, boolean input)
+    {
+        ArrayList<Node> candidates = new ArrayList<>();
+        for (Node node : nodes)
+        {
+            boolean layerMatches = false;
+            if (input)
+            {
+                layerMatches = node.input;
+            }
+            else
+            {
+                layerMatches = node.output;
+            }
+            if (layerMatches && node.neuron.GetSignal() > 0)
+            {
+                candidates.add(node);
+            }
+        }
+        candidates.sort((a, b) -> Double.compare(b.neuron.GetSignal(), a.neuron.GetSignal()));
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < candidates.size() && i < 3; i++)
+        {
+            if (text.length() > 0)
+            {
+                text.append(", ");
+            }
+            text.append(candidates.get(i).label).append(' ')
+                    .append(String.format(Locale.ROOT, "%.3f", candidates.get(i).neuron.GetSignal()));
+        }
+        if (text.length() == 0)
+        {
+            text.append("нет");
+        }
+        return text.toString();
     }
 
     private String number(double value)
@@ -452,24 +496,28 @@ public class NeuroNetOverlay
         return String.format(Locale.ROOT, "%.3f", value);
     }
 
-    private static class Node
+    static class Node
     {
         final Neuron neuron;
         final int layer;
         final int index;
         final String label;
         final boolean blocked;
+        final boolean input;
+        final boolean output;
         float x;
         float y;
         float radius;
 
-        Node(Neuron neuron, int layer, int index, String label, boolean blocked)
+        Node(Neuron neuron, int layer, int index, String label, boolean blocked, boolean input, boolean output)
         {
             this.neuron = neuron;
             this.layer = layer;
             this.index = index;
             this.label = label;
             this.blocked = blocked;
+            this.input = input;
+            this.output = output;
         }
     }
 

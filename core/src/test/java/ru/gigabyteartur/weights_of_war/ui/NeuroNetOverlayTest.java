@@ -3,6 +3,7 @@ package ru.gigabyteartur.weights_of_war.ui;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.math.Rectangle;
+import java.util.ArrayList;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import ru.gigabyteartur.weights_of_war.HeadlessGdxTest;
@@ -156,6 +157,41 @@ class NeuroNetOverlayTest extends HeadlessGdxTest
         assertTrue(NeuroNetOverlay.IsWeakSignal(-0.3));
         assertFalse(NeuroNetOverlay.IsWeakSignal(0.31));
         assertFalse(NeuroNetOverlay.IsWeakSignal(-1));
+    }
+
+    @Test
+    void topSignalsListThreeStrongestPositiveNeuronsPerLayerKind()
+    {
+        ArrayList<NeuroNetOverlay.Node> nodes = new ArrayList<>();
+        nodes.add(topSignalNode("Скорость", 0.9, true));
+        nodes.add(topSignalNode("Мир", 0.7, true));
+        nodes.add(topSignalNode("Дистанция", 0.4, true));
+        nodes.add(topSignalNode("Здоровье", -0.8, true));
+        nodes.add(topSignalNode("Атака", 0.6, false));
+        nodes.add(topSignalNode("Преследование", 0.05, false));
+        nodes.add(topSignalNode("Лечение", 0.1, false));
+        nodes.add(topSignalNode("Отступление", -0.5, false));
+        nodes.add(topSignalNode("Слой 4, нейрон 5", 1.0, false, false));
+        assertEquals("Скорость 0.900, Мир 0.700, Дистанция 0.400",
+                NeuroNetOverlay.TopSignals(nodes, true));
+        assertEquals("Атака 0.600, Лечение 0.100, Преследование 0.050",
+                NeuroNetOverlay.TopSignals(nodes, false));
+
+        ArrayList<NeuroNetOverlay.Node> negative = new ArrayList<>();
+        negative.add(topSignalNode("Здоровье", -0.8, true));
+        assertEquals("нет", NeuroNetOverlay.TopSignals(negative, true));
+    }
+
+    private static NeuroNetOverlay.Node topSignalNode(String label, double signal, boolean input)
+    {
+        return topSignalNode(label, signal, input, !input);
+    }
+
+    private static NeuroNetOverlay.Node topSignalNode(String label, double signal, boolean input, boolean output)
+    {
+        Neuron neuron = new Neuron();
+        neuron.SetSignal(signal);
+        return new NeuroNetOverlay.Node(neuron, 0, 0, label, false, input, output);
     }
 
     @Test
