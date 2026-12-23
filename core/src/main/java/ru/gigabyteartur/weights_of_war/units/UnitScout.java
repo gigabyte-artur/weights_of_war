@@ -23,8 +23,10 @@ public class UnitScout extends BattleUnitCommon
 
     public final static float FITNESS_GAIN_PER_SECOND = 1f;   // Базовый прирост фитнесса, ед/сек.
     public final static int MAX_ALLIES_FOR_FITNESS = 10;      // Максимум союзников в поле зрения, при котором ещё начисляется фитнесс.
+    public final static float COMBAT_FITNESS_GAIN_PER_SECOND = 1f; // Прирост фитнесса за боевую разведку (враг/нейтрал в поле зрения), ед/сек.
 
     private float fitnessRemainder = 0f;    // Накопленный дробный прирост фитнесса.
+    private float combatFitnessRemainder = 0f; // Накопленный дробный прирост боевой разведки.
 
     public UnitScout()
     {
@@ -57,22 +59,34 @@ public class UnitScout extends BattleUnitCommon
     }
 
     // Начисляет фитнесс за разведку: базовый прирост 1/сек, каждый союзник в поле зрения
-    // уменьшает его в 2 раза. При более чем MAX_ALLIES_FOR_FITNESS союзниках прирост нулевой.
+    // уменьшает его в 1.5 раза. При более чем MAX_ALLIES_FOR_FITNESS союзниках прирост нулевой.
+    // Если в поле зрения есть враг или нейтральный объект, начисляется боевая разведка —
+    // те же 1/сек с делением на союзников, но без порога MAX_ALLIES_FOR_FITNESS.
     public void ApplyFitnessGain(float deltaSeconds, GameWorld world)
     {
         int allyCount = world.CountAllies(this, getSightRange());
-        if (allyCount > MAX_ALLIES_FOR_FITNESS)
+        if (allyCount <= MAX_ALLIES_FOR_FITNESS)
         {
-            return;
+            double rate = FITNESS_GAIN_PER_SECOND / Math.pow(1.5, allyCount);
+            fitnessRemainder += (float) (rate * deltaSeconds);
+            int gain = (int) fitnessRemainder;
+            if (gain > 0)
+            {
+                fitnessRemainder -= gain;
+                IncreaseFit(gain, FitType.SCOUTING);
+            }
         }
 
-        double rate = FITNESS_GAIN_PER_SECOND / Math.pow(1.5, allyCount);
-        fitnessRemainder += (float) (rate * deltaSeconds);
-        int gain = (int) fitnessRemainder;
-        if (gain > 0)
+        if (world.CountEnemies(this, getSightRange()) > 0)
         {
-            fitnessRemainder -= gain;
-            IncreaseFit(gain, FitType.SCOUTING);
+            double combatRate = COMBAT_FITNESS_GAIN_PER_SECOND / Math.pow(1.5, allyCount);
+            combatFitnessRemainder += (float) (combatRate * deltaSeconds);
+            int combatGain = (int) combatFitnessRemainder;
+            if (combatGain > 0)
+            {
+                combatFitnessRemainder -= combatGain;
+                IncreaseFit(combatGain, FitType.SCOUTING_COMBAT);
+            }
         }
     }
 
@@ -149,6 +163,7 @@ public class UnitScout extends BattleUnitCommon
         SetDefaultBoids();
         this.setMaxHealth(getHealth());
         this.fitnessRemainder = 0f;
+        this.combatFitnessRemainder = 0f;
     }
 
     // Цвет фона класса: пурпурный.

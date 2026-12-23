@@ -19,9 +19,9 @@ class FitnessPolicyTest extends HeadlessGdxTest
     {
         BattleUnitCommon[] units = {new UnitSwordman(), new UnitArcher(), new UnitShieldman(),
                 new UnitPriest(), new UnitScout()};
-        int[][] expected = {{3, 15, 0, 0, 3, 3, 0, -3, 0}, {3, 15, 0, 0, 3, 3, 0, -3, 0},
-                {2, 15, 5, 0, 3, 3, 0, -3, 0}, {0, 0, 0, 3, 0, 0, 0, -3, 3},
-                {0, 15, 0, 0, 0, 3, 3, -3, 0}};
+        int[][] expected = {{3, 15, 0, 0, 3, 3, 0, -3, 0, 0}, {3, 15, 0, 0, 3, 3, 0, -3, 0, 0},
+                {2, 15, 5, 0, 3, 3, 0, -3, 0, 0}, {0, 0, 0, 3, 0, 0, 0, -3, 3, 0},
+                {0, 15, 0, 0, 0, 3, 3, -3, 0, 3}};
         FitnessPolicy policy = new StandardFitness();
         for (int i = 0; i < units.length; i++)
             for (BattleUnitCommon.FitType type : BattleUnitCommon.FitType.values())

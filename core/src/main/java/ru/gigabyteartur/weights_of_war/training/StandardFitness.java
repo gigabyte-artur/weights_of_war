@@ -31,6 +31,7 @@ public final class StandardFitness implements FitnessPolicy
         int score = 0;
         if (type == BattleUnitCommon.FitType.DAMAGE_TO_BUILDINGS) score = value * 5;
         else if (type == BattleUnitCommon.FitType.SCOUTING) score = value;
+        else if (type == BattleUnitCommon.FitType.SCOUTING_COMBAT) score = value;
         else if (type == BattleUnitCommon.FitType.CAPTURED_BUILDING) score = value;
         return score;
     }

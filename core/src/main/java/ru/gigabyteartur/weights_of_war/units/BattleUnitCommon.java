@@ -68,7 +68,8 @@ public abstract class BattleUnitCommon extends BattleObject
         CAPTURED_BUILDING,      // захват золотой шахты (здание не разрушено, а сменило владельца).
         SCOUTING,               // разведка (разведчик).
         STUCK_PENALTY,          // штраф за застревание (свой у каждого типа юнитов).
-        NEAR_WOUNDED            // близость к раненым союзникам в поле зрения (жрец).
+        NEAR_WOUNDED,           // близость к раненым союзникам в поле зрения (жрец).
+        SCOUTING_COMBAT         // боевая разведка (разведчик): враг или нейтрал в поле зрения.
     };
 
     private int target_x;                       // координаты цели.
