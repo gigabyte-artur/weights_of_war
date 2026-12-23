@@ -3,6 +3,7 @@ package ru.gigabyteartur.weights_of_war;
 import org.junit.jupiter.api.Test;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingCannon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingEngineersWorkshop;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
@@ -271,6 +272,50 @@ public class GameWorldLayoutTest extends HeadlessGdxTest
             }
         }
         assertEquals(GameWorld.BALLISTA_COUNT, ballistaCount);
+    }
+
+    // Пушки: CANNON_COUNT штук, все нейтральны, целиком в мире и не ближе
+    // GOLD_MINE_BUILDING_DISTANCE между центрами к ЛЮБОМУ зданию. Ставятся последними
+    // из нейтральных строений, поэтому расстояние держат уже они, а не соседи.
+    @Test
+    public void cannonsStandNeutralAndClearOfEveryBuilding()
+    {
+        for (int seed = 0; seed < 200; seed++)
+        {
+            GameWorld world = new GameWorld();
+            world.InitTeams(true, new java.util.Random(seed));
+
+            int cannonCount = 0;
+            for (PlacedObject object : world.GetUnits())
+            {
+                if (!(object instanceof BuildingCannon))
+                {
+                    continue;
+                }
+                BuildingCannon cannon = (BuildingCannon) object;
+                cannonCount++;
+                assertEquals(GameWorld.NEUTRAL_FRACTION, cannon.getFraction(),
+                        "seed " + seed + ": пушка ставится нейтральной");
+                assertTrue(cannon.getX() >= world.getWorldLeft() && cannon.getY() >= world.getWorldBottom()
+                                && cannon.getX() + cannon.getWidth() <= world.getWorldRight()
+                                && cannon.getY() + cannon.getHeight() <= world.getWorldTop(),
+                        "seed " + seed + ": пушка выходит за границы мира");
+
+                for (PlacedObject other : world.GetUnits())
+                {
+                    if (!(other instanceof BattleBuildingCommon) || other == cannon)
+                    {
+                        continue;
+                    }
+                    BattleBuildingCommon building = (BattleBuildingCommon) other;
+                    float centerDistance = CenterDistance(cannon, building);
+                    assertTrue(centerDistance >= GameWorld.GOLD_MINE_BUILDING_DISTANCE,
+                            "seed " + seed + ": пушка ближе " + GameWorld.GOLD_MINE_BUILDING_DISTANCE
+                                    + " px к зданию " + building.GetClassName() + " (" + centerDistance + " px)");
+                }
+            }
+            assertEquals(GameWorld.CANNON_COUNT, cannonCount, "seed " + seed + ": пушек в мире");
+        }
     }
 
     // Медицинские палатки: MEDICAL_TENT_COUNT штук, все нейтральные, целиком в мире

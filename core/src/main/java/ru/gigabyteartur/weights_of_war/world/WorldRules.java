@@ -42,7 +42,7 @@ public final class WorldRules
     {
         return new WorldRules(true, true, new int[]{GameWorld.GOLD_MINE_COUNT, GameWorld.LIFE_WELL_COUNT,
                 GameWorld.BALLISTA_COUNT, GameWorld.MEDICAL_TENT_COUNT, GameWorld.OUTPOST_COUNT,
-                GameWorld.ENGINEERS_WORKSHOP_COUNT}, new int[]{BuildingCore.SWORDMEN_COUNT,
+                GameWorld.ENGINEERS_WORKSHOP_COUNT, GameWorld.CANNON_COUNT}, new int[]{BuildingCore.SWORDMEN_COUNT,
                 BuildingCore.ARCHERS_COUNT, BuildingCore.SHIELDMEN_COUNT, BuildingCore.PRIESTS_COUNT,
                 BuildingCore.SCOUTS_COUNT}, BuildingCore.DEFAULT_MAX_HEALTH, BuildingCore.START_GOLD,
                 0f, BuildingCore.PRODUCTION_COOLDOWN, BattleUnitCommon.HEALTH_REGEN_PER_SECOND, true, 1f, 1f);
@@ -62,9 +62,11 @@ public final class WorldRules
                 attackedRegenDivisor, woundedSpeedMultiplier);
     }
 
-    public WorldRules WithNeutralCounts(int mines, int wells, int ballistas, int tents, int outposts, int workshops)
+    public WorldRules WithNeutralCounts(int mines, int wells, int ballistas, int tents, int outposts, int workshops,
+                                        int cannons)
     {
-        return new WorldRules(towers, barbarians, new int[]{mines, wells, ballistas, tents, outposts, workshops},
+        return new WorldRules(towers, barbarians, new int[]{mines, wells, ballistas, tents, outposts, workshops,
+                cannons},
                 waveCounts, coreHealth, startGold, goldPerSecond, productionCooldown, healthRegenPerSecond,
                 interruptOrdersOnThreat, attackedRegenDivisor, woundedSpeedMultiplier);
     }

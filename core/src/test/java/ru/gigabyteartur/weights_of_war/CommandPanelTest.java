@@ -172,6 +172,16 @@ public class CommandPanelTest extends HeadlessGdxTest
         assertEquals("превратится сейчас", CommandPanel.TransformLine(0f));
     }
 
+    // Перезарядка пушки: ноль — выстрел уже в этом тике, и «0.0 c» скрыло бы наступивший
+    // залп. Тот же смысл, что у превращения лагеря.
+    @Test
+    public void nextShotLineAnnouncesImminentVolley()
+    {
+        assertEquals("25.0 c", CommandPanel.NextShotLine(25f));
+        assertEquals("1.5 мин", CommandPanel.NextShotLine(90f));
+        assertEquals("выстрелит сейчас", CommandPanel.NextShotLine(0f));
+    }
+
     // Темп в игровую секунду: целое значение пишется без дробного нуля, иначе «6.0 /сек»
     // выглядит заданнее, чем записано в константе.
     @Test

@@ -21,8 +21,13 @@ public final class Effects
     private final static float HIT_LIFE = 0.32f;                              // Время жизни кольца удара, сек.
     private final static float HIT_RADIUS = 9f;                               // Стартовый радиус кольца удара, единиц.
     private final static float HIT_GROWTH = 40f;                              // Расхождение кольца удара.
+    private final static float BLAST_LIFE = 0.55f;                            // Время жизни кольца взрыва, сек.
+    // Кольцо стартует с половины радиуса поражения и к концу жизни доходит ровно до него:
+    // край кольца = граница урона, а не произвольная «красивая» окружность.
+    private final static float BLAST_START = 0.55f;                           // Доля радиуса на старте кольца.
 
     private final static Color HEAL_COLOR = new Color(0.45f, 0.92f, 0.55f, 1f);
+    private final static Color BLAST_COLOR = new Color(1f, 0.55f, 0.22f, 1f);
 
     private final static float[] xs = new float[CAPACITY];
     private final static float[] ys = new float[CAPACITY];
@@ -57,6 +62,15 @@ public final class Effects
     public static void spawnHit(float worldX, float worldY)
     {
         add(worldX, worldY, HIT_LIFE, HIT_RADIUS, HIT_GROWTH, UiTheme.HP_LOW);
+    }
+
+    // Взрыв снаряда: оранжевое кольцо вокруг точки попадания. radius — настоящий радиус
+    // поражения, чтобы игрок видел границу урона, а не декоративное пятно: куда лег залп
+    // и кого он задел вместе со своими, иначе урон по площади происходит незамеченным.
+    public static void spawnBlast(float worldX, float worldY, float radius)
+    {
+        add(worldX, worldY, BLAST_LIFE, radius * BLAST_START,
+                radius * (1f - BLAST_START) / BLAST_LIFE, BLAST_COLOR);
     }
 
     private static void add(float wx, float wy, float seconds, float startRadius, float growth, Color tint)

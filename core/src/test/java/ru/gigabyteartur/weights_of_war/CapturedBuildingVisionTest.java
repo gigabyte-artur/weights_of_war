@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCapturableNeutral;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingCannon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingEngineersWorkshop;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
@@ -184,6 +185,7 @@ public class CapturedBuildingVisionTest extends HeadlessGdxTest
                 new BuildingMedicalTent(0, 0),
                 new BuildingOutpost(0, 0),
                 new BuildingEngineersWorkshop(0, 0),
+                new BuildingCannon(0, 0),
         };
         for (BuildingCapturableNeutral building : buildings)
         {

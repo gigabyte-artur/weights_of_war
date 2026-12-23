@@ -83,7 +83,7 @@ public class PriestProbe
 
         for (String texture : new String[]{"core.png", "tower.png", "goldmine.png", "lifewell.png",
                                            "ballista.png", "medicaltent.png", "outpost.png",
-                                           "engineersworkshop.png", "barbarian_camp.png",
+                                           "engineersworkshop.png", "cannon.png", "barbarian_camp.png",
                                            "swordman.png", "archer.png", "shieldman.png", "priest.png", "scout.png"})
         {
             TextureCache.PutTexture(texture, new Texture(1, 1, Pixmap.Format.RGBA8888));

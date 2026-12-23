@@ -6,6 +6,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCapturableNeutral;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingCannon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingEngineersWorkshop;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
@@ -82,6 +83,9 @@ public class GameWorld {
     // Сколько мастерских инженера появляется в мире: столько же, сколько колодцев,
     // баллист и палаток.
     public final static int ENGINEERS_WORKSHOP_COUNT = 3;
+    // Сколько пушек появляется в мире: столько же, сколько колодцев, баллист и палаток,
+    // — редкая осадная точка, за которую стоит побороться.
+    public final static int CANNON_COUNT = 3;
     // Золотая шахта ставится не ближе этого расстояния между центрами к любому зданию,
     // своего цвета или чужого, px.
     public final static int GOLD_MINE_BUILDING_DISTANCE = 500;
@@ -146,6 +150,9 @@ public class GameWorld {
     private float campSpawnTimer = 0f;                                      // Отсчёт до следующего спавна лагеря, игровые секунды.
     private float nextCampSpawnSeconds = CAMP_SPAWN_MIN_SECONDS;            // Интервал до следующего спавна лагеря.
     private Random campRandom = new Random();                               // Источник случайности для лагерей.
+    // Общий источник случайности мира: расстановка зданий и выбор целей пушкой идут из
+    // одного потока, поэтому прогон с заданным seed воспроизводится целиком.
+    private Random worldRandom = new Random();                              // Случайность боя (выбор целей).
     private HashMap<Fraction, Integer> waveCosts = new HashMap<Fraction, Integer>();  // Цена волны фракции на текущий тик.
     private boolean waveCostsValid = false;                                 // false — снимок численностей устарел и пересчитается на запросе.
     private final BattleChronicle chronicle = new BattleChronicle();        // Летопись этой партии.
@@ -297,6 +304,7 @@ public class GameWorld {
     {
         Configure(scenario, options);
         Random random = options.CreateRandom();
+        worldRandom = random;
         boolean randomCores = options.RandomCores(scenario);
         ArrayList<BuildingCore> cores = new ArrayList<>();
         HashMap<String, Team> teams = new HashMap<>();
@@ -329,6 +337,7 @@ public class GameWorld {
         PlaceMedicalTents(random);
         PlaceOutposts(random);
         PlaceEngineersWorkshops(random);
+        PlaceCannons(random);
         InitializeBarbarians(random);
         LoadSavedNeuroNets();
         UpdateFogOfWar();
@@ -365,6 +374,19 @@ public class GameWorld {
     public WorldScenario getScenario() { return scenario; }
     public WorldRules getRules() { return rules; }
     public TrainingProfile getTraining() { return training; }
+
+    // Общий генератор случайности мира: им пользуется боевая логика (выбор целей пушкой).
+    public Random GetRandom() { return worldRandom; }
+
+    // Подменяет генератор случайности мира для детерминированных тестов.
+    void SetRandomForTests(Random random)
+    {
+        if (random == null)
+        {
+            random = new Random();
+        }
+        worldRandom = random;
+    }
 
     // Мировая X-координата левого верхнего угла ядра по доле карты.
     int CoreX(float frac)
@@ -642,6 +664,28 @@ public class GameWorld {
                     center[1] - BuildingEngineersWorkshop.DEFAULT_HEIGHT / 2);
             workshop.setFraction(NEUTRAL_FRACTION);
             units.add(workshop);
+        }
+    }
+
+    // Размещает CANNON_COUNT нейтральных пушек — по тому же правилу зазора, что и остальные
+    // нейтральные здания, и после них: пушка обходит все уже поставленные здания.
+    void PlaceCannons(Random random)
+    {
+        for (int i = 0; i < rules.getNeutralCount(6); i++)
+        {
+            int[] center = FindNeutralBuildingCenter(random, BuildingCannon.DEFAULT_WIDTH,
+                    BuildingCannon.DEFAULT_HEIGHT, GOLD_MINE_BUILDING_DISTANCE);
+            if (center == null)
+            {
+                System.out.println("Cannon: точка не ближе " + GOLD_MINE_BUILDING_DISTANCE
+                        + " px к зданиям не найдена, пушка " + (i + 1) + " пропущена");
+                return;
+            }
+            BuildingCannon cannon = new BuildingCannon(
+                    center[0] - BuildingCannon.DEFAULT_WIDTH / 2,
+                    center[1] - BuildingCannon.DEFAULT_HEIGHT / 2);
+            cannon.setFraction(NEUTRAL_FRACTION);
+            units.add(cannon);
         }
     }
 

@@ -54,6 +54,7 @@ public abstract class HeadlessGdxTest
         TextureCache.PutTexture("goldmine.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("lifewell.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("ballista.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
+        TextureCache.PutTexture("cannon.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("medicaltent.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("outpost.png", new Texture(1, 1, Pixmap.Format.RGBA8888));
         TextureCache.PutTexture("engineersworkshop.png", new Texture(1, 1, Pixmap.Format.RGBA8888));

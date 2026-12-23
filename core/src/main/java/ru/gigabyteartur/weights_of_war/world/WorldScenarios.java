@@ -16,7 +16,7 @@ public final class WorldScenarios
                 new WorldScenario.CoreSpec("Red", "Red", Color.RED, 0.475f, 0.5f),
                 new WorldScenario.CoreSpec("Cyan", "Cyan", Color.CYAN, 0.525f, 0.5f)),
                 WorldRules.Standard().WithTowers(false).WithBarbarians(false)
-                        .WithNeutralCounts(0, 0, 0, 0, 0, 0), null, false, 0f);
+                        .WithNeutralCounts(0, 0, 0, 0, 0, 0, 0), null, false, 0f);
     }
 
     // Дуэль на уменьшенной карте: ядра в противоположных углах, башни фракций на месте,
@@ -28,7 +28,7 @@ public final class WorldScenarios
         return new WorldScenario("duel-corners", "Дуэль в углах", Arrays.asList(
                 new WorldScenario.CoreSpec("Red", "Red", Color.RED, 0f, 0f),
                 new WorldScenario.CoreSpec("Cyan", "Cyan", Color.CYAN, 1f, 1f)),
-                WorldRules.Standard().WithBarbarians(false).WithNeutralCounts(0, 0, 0, 0, 0, 0)
+                WorldRules.Standard().WithBarbarians(false).WithNeutralCounts(0, 0, 0, 0, 0, 0, 0)
                         .WithGoldIncome(100f / 60f),
                 null, false, 0f).WithMapSize(4000, 4000);
     }

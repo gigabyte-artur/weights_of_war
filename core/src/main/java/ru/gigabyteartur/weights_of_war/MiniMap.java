@@ -8,6 +8,7 @@ import com.badlogic.gdx.math.Vector2;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingCannon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingEngineersWorkshop;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingGoldMine;
@@ -226,6 +227,17 @@ public class MiniMap
             UiTheme.rect(batch, cx - half, cy - half, MINE_SQUARE, MINE_SQUARE,
                     UiTheme.withAlpha(faction, 0.9f, tmpColor));
             UiWidgets.factionDot(batch, cx, cy, MINE_DOT, UiTheme.STEEL);
+            return;
+        }
+
+        // Пушка — тот же квадрат, но с латунной точкой: единственное нейтральное здание,
+        // которое бьёт по площади и по своим тоже, и обязано отличаться от баллисты.
+        if (object instanceof BuildingCannon)
+        {
+            float half = MINE_SQUARE / 2f;
+            UiTheme.rect(batch, cx - half, cy - half, MINE_SQUARE, MINE_SQUARE,
+                    UiTheme.withAlpha(faction, 0.9f, tmpColor));
+            UiWidgets.factionDot(batch, cx, cy, MINE_DOT, UiTheme.EDGE);
             return;
         }
 

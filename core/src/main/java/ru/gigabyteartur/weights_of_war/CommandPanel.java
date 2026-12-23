@@ -13,6 +13,7 @@ import java.util.function.ToIntFunction;
 import ru.gigabyteartur.weights_of_war.Sensors.SensorCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BattleBuildingCommon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBallista;
+import ru.gigabyteartur.weights_of_war.buildings.BuildingCannon;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingBarbarianCamp;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCapturableNeutral;
 import ru.gigabyteartur.weights_of_war.buildings.BuildingCore;
@@ -904,6 +905,10 @@ public class CommandPanel
         {
             return ShowBallistaRows(batch, (BuildingBallista) building, world, x, right, y);
         }
+        if (building instanceof BuildingCannon)
+        {
+            return ShowCannonRows(batch, (BuildingCannon) building, world, x, right, y);
+        }
         if (building instanceof BuildingLifeWell)
         {
             return ShowLifeWellRows(batch, (BuildingLifeWell) building, world, x, right, y);
@@ -947,6 +952,30 @@ public class CommandPanel
             return y;
         }
         return ShowTargetsInRadius(batch, ballista, world, BuildingBallista.ATTACK_RANGE, x, right, y);
+    }
+
+    // Пушка бьёт площадным взрывом по случайному видимому врагу, поэтому карточка называет
+    // урон в центре и радиус взрыва, а не радиус обстрела: цель выбирается по туману
+    // владельца, а не по дистанции до здания.
+    private float ShowCannonRows(SpriteBatch batch, BuildingCannon cannon, GameWorld world,
+                                float x, float right, float y)
+    {
+        BitmapFont font = GameFonts.body();
+        float width = right - x;
+        y = StatRow(batch, font, x, y, width, "Урон в центре", String.valueOf(BuildingCannon.CENTER_DAMAGE), UiTheme.VALUE);
+        y = StatRow(batch, font, x, y, width, "Радиус взрыва", String.valueOf(BuildingCannon.BLAST_RADIUS), UiTheme.VALUE);
+        y = StatRow(batch, font, x, y, width, "Перезарядка", Seconds(BuildingCannon.ATTACK_INTERVAL), UiTheme.VALUE);
+        y = StatRow(batch, font, x, y, width, "Орудие", ActivationLine(cannon.IsOwned()),
+                cannon.IsOwned() ? UiTheme.HP_HIGH : UiTheme.LABEL);
+
+        if (!cannon.IsOwned())
+        {
+            return y;
+        }
+        y = StatRow(batch, font, x, y, width, "Следующий выстрел",
+                NextShotLine(cannon.getSecondsToNextShot()), UiTheme.HP_MID);
+        BattleObject target = cannon.getAttackTarget();
+        return StatRow(batch, font, x, y, width, "Цель", target != null ? ClassName(target) : "нет", UiTheme.HP_LOW);
     }
 
     // Колодец лечит одного самого раненого союзника — карточка показывает и зону,
@@ -1409,6 +1438,17 @@ public class CommandPanel
     public static String TransformLine(float remainingSeconds)
     {
         return remainingSeconds > 0f ? Seconds(remainingSeconds) : "превратится сейчас";
+    }
+
+    // Перезарядка пушки: ноль — залп уже идёт в этом тике, и «0.0 c» скрыло бы его
+    // за секунду до того, как взрыв появится на поле.
+    public static String NextShotLine(float remainingSeconds)
+    {
+        if (remainingSeconds > 0f)
+        {
+            return Seconds(remainingSeconds);
+        }
+        return "выстрелит сейчас";
     }
 
     // Возвращает название выполняемого действия юнита или «—», если команд нет.
