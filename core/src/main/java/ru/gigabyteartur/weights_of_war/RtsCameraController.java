@@ -186,6 +186,20 @@ public final class RtsCameraController extends InputAdapter
         return viewport.unproject(tmpBefore.set(screenX, screenY));
     }
 
+    // Прямоугольник мира под двумя углами рамки, заданными экранными координатами мыши
+    // (y сверху вниз). Порядок углов не важен: рамку тянут в любую сторону.
+    public Rectangle screenBoxToWorldBox(float x1, float y1, float x2, float y2, Rectangle out)
+    {
+        Vector2 first = unprojectScreenPoint(x1, y1);
+        // Снимок до второго вызова: unprojectScreenPoint отдаёт переиспользуемый tmpBefore,
+        // и второй угол стёр бы первый — рамка схлопнулась бы в точку.
+        float worldX1 = first.x;
+        float worldY1 = first.y;
+        Vector2 second = unprojectScreenPoint(x2, y2);
+        return out.set(Math.min(worldX1, second.x), Math.min(worldY1, second.y),
+                Math.abs(second.x - worldX1), Math.abs(second.y - worldY1));
+    }
+
     // Зум к курсору: world-точка под экранными координатами (screenX, screenY) остаётся
     // на месте. amount > 0 — приближение, amount < 0 — удаление.
     public void zoomAt(float screenX, float screenY, float amount)

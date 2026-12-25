@@ -21,6 +21,7 @@ import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.ScreenUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import java.io.File;
+import java.util.ArrayList;
 import ru.gigabyteartur.weights_of_war.ui.ChronicleOverlay;
 import ru.gigabyteartur.weights_of_war.ui.Effects;
 import ru.gigabyteartur.weights_of_war.ui.GameFonts;
@@ -44,6 +45,8 @@ public class Main extends ApplicationAdapter {
     private final static float BANNER_FADE_IN = 0.35f;           // Появление баннера, сек.
     private final static float BANNER_FADE_OUT = 0.7f;           // Затухание баннера, сек.
     private final static float BATTLE_EDGE = 3f;                 // Толщина рамки поля боя, мировых единиц.
+    private final static float MARQUEE_THRESHOLD = 6f;           // Пикселей, после которых ЛКМ считается рамкой, а не кликом.
+    private final static float MARQUEE_EDGE = 1.5f;              // Толщина линии рамки выделения, экранных пикселей.
 
     private SpriteBatch batch;
     private GameWorld world;
@@ -52,7 +55,19 @@ public class Main extends ApplicationAdapter {
     private final NeuroNetOverlay neuroNetOverlay = new NeuroNetOverlay();
     private boolean gameOverAnnounced = false;
     private Texture grassTexture;
-    private BattleObject selectedUnit;
+    // Выделение — список: рамкой берётся отряд. Панель, мини-карта и оверлей нейросети
+    // показывают одного «главного» юнита из него (primarySelected), второго состояния нет.
+    private final ArrayList<BattleObject> selectedUnits = new ArrayList<BattleObject>();
+
+    // Рамка выделения — в экранных координатах мыши (y вниз, как отдаёт Gdx): она обязана
+    // идти за курсором, даже если во время драга уехать камерой на WASD.
+    private float marqueeX1;
+    private float marqueeY1;
+    private float marqueeX2;
+    private float marqueeY2;
+    private boolean marqueeVisible;                 // ЛКМ удерживается в области боя.
+    private boolean marqueeDragged;                 // Ушла за порог — это рамка, а не клик.
+    private final Rectangle marqueeWorld = new Rectangle();
 
     private OrthographicCamera camera;
     private OrthographicCamera uiCamera;
@@ -116,7 +131,7 @@ public class Main extends ApplicationAdapter {
                     return true;
                 }
                 float y = Gdx.graphics.getHeight() - screenY;
-                neuroNetOverlay.UpdateSelection(selectedUnit);
+                neuroNetOverlay.UpdateSelection(primarySelected());
                 if (neuroNetOverlay.HandleClick(screenX, y)) {
                     return true;
                 }
@@ -146,11 +161,11 @@ public class Main extends ApplicationAdapter {
                     chronicleOverlay.Toggle();
                     return true;
                 }
-                Rectangle networkButton = commandPanel.GetNeuroNetBounds(selectedUnit);
+                Rectangle networkButton = commandPanel.GetNeuroNetBounds(primarySelected());
                 if (button == Input.Buttons.LEFT && networkButton != null && networkButton.contains(screenX, y)) {
                     pressButton(networkButton);
                     chronicleOverlay.HandleKey(Input.Keys.ESCAPE);
-                    neuroNetOverlay.Toggle(selectedUnit);
+                    neuroNetOverlay.Toggle(primarySelected());
                     return true;
                 }
                 // Клик по командной панели — не область боя.
@@ -164,20 +179,41 @@ public class Main extends ApplicationAdapter {
                 }
                 // Область боя: преобразуем экранные координаты мыши в мировые
                 // (с учётом смещённой области просмотра — мир не рисуется под панелью).
-                Vector2 worldPoint = cameraController.unprojectScreenPoint(screenX, screenY);
-                tmpWorld.set(worldPoint);
                 if (button == Input.Buttons.RIGHT)
                 {
+                    tmpWorld.set(cameraController.unprojectScreenPoint(screenX, screenY));
                     commandSelectedUnit(tmpWorld.x, tmpWorld.y);
                     return true;
                 }
-                selectUnitAt(tmpWorld.x, tmpWorld.y);
+                // ЛКМ в области боя начинает рамку выделения: короткий клик остаётся
+                // одиночным выделением, растянутая рамка собирает отряд.
+                if (button == Input.Buttons.LEFT)
+                {
+                    beginMarquee(screenX, screenY);
+                }
                 return true;
+            }
+
+            @Override
+            public boolean touchDragged(int screenX, int screenY, int pointer) {
+                boolean handled = false;
+                if (marqueeVisible)
+                {
+                    updateMarquee(screenX, screenY);
+                    handled = true;
+                }
+                return handled;
             }
 
             @Override
             public boolean touchUp(int screenX, int screenY, int pointer, int button) {
                 buttonPressed = false;
+                // Кнопку здесь не проверяем: рамка начинается только с ЛКМ, а часть
+                // бэкендов отдаёт в touchUp кнопку -1 — с проверкой рамка не закрывалась бы.
+                if (marqueeVisible)
+                {
+                    finishMarquee(screenX, screenY);
+                }
                 return false;
             }
 
@@ -266,6 +302,8 @@ public class Main extends ApplicationAdapter {
         // камеру на событии, и без контроллера он остался бы просто подписью.
         chronicleOverlay = new ChronicleOverlay(world, cameraController);
         battleBeginTimer = 0f;
+        // Юниты прошлого мира больше не существуют, и держать их в выборке нельзя.
+        selectedUnits.clear();
 
         // Выбор мира мог запустить мир из обработчика клика: процессор заменяется
         // на мультиплексер, чтобы контроллер камеры снова получал события.
@@ -338,7 +376,8 @@ public class Main extends ApplicationAdapter {
 
         battleBeginTimer += delta;
         world.Update();
-        neuroNetOverlay.UpdateSelection(selectedUnit);
+        dropDeadSelected();
+        neuroNetOverlay.UpdateSelection(primarySelected());
         cameraController.update(delta);
         Effects.update(delta);
         chronicleOverlay.Update(delta);
@@ -367,12 +406,13 @@ public class Main extends ApplicationAdapter {
         batch.begin();
         int eventCount = world.GetChronicle().GetEvents().size();
         commandPanel.Show(batch);
-        commandPanel.ShowMinimap(batch, world, minimapVisibleWorld, selectedUnit);
+        commandPanel.ShowMinimap(batch, world, minimapVisibleWorld, primarySelected());
         commandPanel.ShowControls(batch, buttonPressed ? pressedButton : null, eventCount, world.isPaused());
         commandPanel.ShowStandings(batch, world, delta);
-        commandPanel.ShowSelection(batch, selectedUnit, world, buttonPressed ? pressedButton : null,
-                neuroNetOverlay.IsOpen());
+        commandPanel.ShowSelection(batch, primarySelected(), world, buttonPressed ? pressedButton : null,
+                neuroNetOverlay.IsOpen(), selectedUnits.size());
         commandPanel.ShowHints(batch);
+        drawMarquee(batch);
         drawBattleBeginBanner(batch);
         // Баннер итога уступает место ленте: на открытой летописи он читается как
         // двойной ответ на один вопрос, и без того закрывает последние строки.
@@ -526,15 +566,17 @@ public class Main extends ApplicationAdapter {
     }
 
     // Выделяет объект (юнита или здание) под указателем; снимает выделение с остальных.
+    // Побеждает последний по списку мира: юниты рисуются в этом же порядке, поэтому
+    // кликаем по тому спрайту, который игрок видит поверх наложенных.
     private void selectUnitAt(float x, float y)
     {
+        clearSelection();
         BattleObject target = null;
         for (PlacedObject object : world.GetUnits())
         {
             if (object instanceof BattleObject && !object.IsDead())
             {
                 BattleObject battleObject = (BattleObject) object;
-                battleObject.setSelected(false);
                 if (x >= battleObject.getX() && x <= battleObject.getX() + battleObject.getWidth() &&
                     y >= battleObject.getY() && y <= battleObject.getY() + battleObject.getHeight())
                 {
@@ -545,59 +587,199 @@ public class Main extends ApplicationAdapter {
         if (target != null)
         {
             target.setSelected(true);
+            selectedUnits.add(target);
         }
-        selectedUnit = target;
     }
 
-    // Отправляет выделенного юнита к указанным мировым координатам (правый клик по области боя).
-    private void commandSelectedUnit(float x, float y)
+    // Снимает выделение со всех боевых объектов и очищает выборку. Флаг живёт на самих
+    // объектах, поэтому сбрасывать его нужно перебором мира, а не по списку выборки.
+    private void clearSelection()
     {
-        if (selectedUnit instanceof BattleUnitCommon && !selectedUnit.IsDead())
+        for (PlacedObject object : world.GetUnits())
         {
-            BattleUnitCommon unit = (BattleUnitCommon) selectedUnit;
-
-            // Проверяем, кликнули ли мы на союзного юнита.
-            BattleObject targetUnit = null;
-            for (PlacedObject object : world.GetUnits())
+            if (object instanceof BattleObject)
             {
-                if (object instanceof BattleObject && !object.IsDead())
-                {
-                    BattleObject battleObject = (BattleObject) object;
-                    // Проверяем, находится ли точка клика внутри границ юнита.
-                    if (x >= battleObject.getX() && x <= battleObject.getX() + battleObject.getWidth() &&
-                        y >= battleObject.getY() && y <= battleObject.getY() + battleObject.getHeight())
-                    {
-                        targetUnit = battleObject;
-                        break;
-                    }
-                }
-            }
-
-            // Если кликнули на союзного юнита и выделенный юнит - жрец, даём команду лечения.
-            if (targetUnit != null && !unit.IsEnemy(targetUnit) && unit instanceof UnitPriest)
-            {
-                unit.ClearCommands();
-                unit.AddCommand(new CommandHealTargeted((BattleUnitCommon) targetUnit));
-            }
-            else
-            {
-                // Иначе даём команду перемещения.
-                unit.ClearCommands();
-                unit.AddCommand(new CommandMove((int) x, (int) y));
-                // Кольцо в точке приказа: без отклика клика игрок не понимает, дошла
-                // ли команда до юнита или он стоит в заторе.
-                Effects.spawnMove(x, y);
+                ((BattleObject) object).setSelected(false);
             }
         }
+        selectedUnits.clear();
+    }
+
+    // ЛКМ в области боя запоминает первый угол рамки. Клик без движения остаётся кликом.
+    private void beginMarquee(float screenX, float screenY)
+    {
+        marqueeX1 = screenX;
+        marqueeY1 = screenY;
+        marqueeX2 = screenX;
+        marqueeY2 = screenY;
+        marqueeVisible = true;
+        marqueeDragged = false;
+    }
+
+    private void updateMarquee(float screenX, float screenY)
+    {
+        marqueeX2 = screenX;
+        marqueeY2 = screenY;
+        if (Math.abs(marqueeX2 - marqueeX1) > MARQUEE_THRESHOLD ||
+            Math.abs(marqueeY2 - marqueeY1) > MARQUEE_THRESHOLD)
+        {
+            marqueeDragged = true;
+        }
+    }
+
+    // Рамка отпущена: движение мыши выделяет отряд, короткий клик — объект под точкой.
+    private void finishMarquee(float screenX, float screenY)
+    {
+        marqueeVisible = false;
+        updateMarquee(screenX, screenY);
+        if (marqueeDragged)
+        {
+            selectUnitsInMarquee();
+        }
+        else
+        {
+            tmpWorld.set(cameraController.unprojectScreenPoint(screenX, screenY));
+            selectUnitAt(tmpWorld.x, tmpWorld.y);
+        }
+    }
+
+    // Рамка выделения рисуется в UI-слое и в экранных координатах: привязанная к мыши,
+    // она остаётся под курсором, даже если во время драга игрок уехал камерой на WASD.
+    private void drawMarquee(SpriteBatch batch)
+    {
+        if (!marqueeVisible || !marqueeDragged)
+        {
+            return;
+        }
+
+        float height = Gdx.graphics.getHeight();
+        float left = Math.min(marqueeX1, marqueeX2);
+        float right = Math.max(marqueeX1, marqueeX2);
+        float bottom = Math.min(height - marqueeY1, height - marqueeY2);
+        float top = Math.max(height - marqueeY1, height - marqueeY2);
+        float t = MARQUEE_EDGE;
+
+        UiTheme.rect(batch, left, bottom, right - left, top - bottom,
+                UiTheme.withAlpha(Color.WHITE, 0.10f, tmpColor));
+        UiTheme.rect(batch, left, top - t, right - left, t, tmpColor2.set(UiTheme.ACCENT));
+        UiTheme.rect(batch, left, bottom, right - left, t, tmpColor2.set(UiTheme.ACCENT));
+        UiTheme.rect(batch, left, bottom, t, top - bottom, tmpColor2.set(UiTheme.ACCENT));
+        UiTheme.rect(batch, right - t, bottom, t, top - bottom, tmpColor2.set(UiTheme.ACCENT));
+    }
+
+    // Выделение рамкой: мировой прямоугольник под обоими углами мыши, из него — юниты
+    // самой многочисленной фракции, остальные выходят из выборки. Вся группа получает
+    // рамку, как при клике по одному юниту.
+    private void selectUnitsInMarquee()
+    {
+        cameraController.screenBoxToWorldBox(marqueeX1, marqueeY1, marqueeX2, marqueeY2, marqueeWorld);
+        clearSelection();
+        ArrayList<BattleUnitCommon> group =
+                Selection.DominantFraction(Selection.UnitsInBox(world.GetUnits(), marqueeWorld));
+        Selection.ApplyFrame(group);
+        selectedUnits.addAll(group);
+    }
+
+    // Главный объект выборки: карточка панели, метка мини-карты и оверлей нейросети
+    // показывают одного, а не весь отряд.
+    private BattleObject primarySelected()
+    {
+        BattleObject primary = null;
+        if (!selectedUnits.isEmpty())
+        {
+            primary = selectedUnits.get(0);
+        }
+        return primary;
+    }
+
+    // Смерть выводит объект из отряда: иначе главный юнит мёртв, и панель показывает
+    // пустой инспектор, хотя половина группы жива и ждёт приказа.
+    private void dropDeadSelected()
+    {
+        for (int i = selectedUnits.size() - 1; i >= 0; i--)
+        {
+            if (selectedUnits.get(i).IsDead())
+            {
+                selectedUnits.remove(i);
+            }
+        }
+    }
+
+    // Отправляет выбранных юнитов к мировым координатам (правый клик по области боя).
+    // Приказ уходит каждому: отряд идёт туда, куда навёл мышь игрок, а не только тот,
+    // чья карточка открыта в панели.
+    private void commandSelectedUnit(float x, float y)
+    {
+        BattleObject target = targetUnderPoint(x, y);
+        boolean movedAny = false;
+        for (BattleObject object : selectedUnits)
+        {
+            if (object instanceof BattleUnitCommon && !object.IsDead())
+            {
+                if (commandUnit((BattleUnitCommon) object, target, x, y))
+                {
+                    movedAny = true;
+                }
+            }
+        }
+        if (movedAny)
+        {
+            // Кольцо в точке приказа: без отклика клика игрок не понимает, дошла
+            // ли команда до отряда или он стоит в заторе.
+            Effects.spawnMove(x, y);
+        }
+    }
+
+    // Один приказ одному юниту. Возвращает true, если юнит пошёл в точку (а не лечил):
+    // кольцо приказа ставится ровно раз на группу, и только когда группа куда-то идёт.
+    private boolean commandUnit(BattleUnitCommon unit, BattleObject target, float x, float y)
+    {
+        boolean marching = true;
+        unit.ClearCommands();
+        // Жрец, посланный на союзника, лечит его вместо перехода. Здание лечить нельзя,
+        // поэтому цель — только юнит.
+        if (target instanceof BattleUnitCommon && !unit.IsEnemy(target) && unit instanceof UnitPriest)
+        {
+            unit.AddCommand(new CommandHealTargeted((BattleUnitCommon) target));
+            marching = false;
+        }
+        else
+        {
+            unit.AddCommand(new CommandMove((int) x, (int) y));
+        }
+        return marching;
+    }
+
+    // Живой объект под мировой точкой или null. Берётся первый из списка мира — как
+    // выбирала цель и прежняя одиночная версия приказа.
+    private BattleObject targetUnderPoint(float x, float y)
+    {
+        BattleObject found = null;
+        for (PlacedObject object : world.GetUnits())
+        {
+            if (object instanceof BattleObject && !object.IsDead())
+            {
+                BattleObject battleObject = (BattleObject) object;
+                if (x >= battleObject.getX() && x <= battleObject.getX() + battleObject.getWidth() &&
+                    y >= battleObject.getY() && y <= battleObject.getY() + battleObject.getHeight())
+                {
+                    found = battleObject;
+                    break;
+                }
+            }
+        }
+        return found;
     }
 
     // Даёт выделенному юниту шаг в случайном направлении (клавиша R) — то же действие,
     // которое сеть выбирает выходом 11. Очередь очищается, как и при приказе правым кликом.
+    // Один юнит, а не отряд: R проверяет сеть того объекта, что открыт в оверлее.
     private void commandSelectedUnitRandomStep()
     {
-        if (selectedUnit instanceof BattleUnitCommon && !selectedUnit.IsDead())
+        BattleObject selected = primarySelected();
+        if (selected instanceof BattleUnitCommon && !selected.IsDead())
         {
-            BattleUnitCommon unit = (BattleUnitCommon) selectedUnit;
+            BattleUnitCommon unit = (BattleUnitCommon) selected;
             unit.ClearCommands();
             unit.AddCommand(new CommandStepRandom());
         }

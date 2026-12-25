@@ -348,6 +348,48 @@ public class RtsCameraControllerTest extends HeadlessGdxTest
         assertTrue(camera.zoom < 1f, "приближение не произошло");
     }
 
+    // Рамка выделения тянется двумя углами мыши, а приказ уходит в мировые координаты:
+    // прямоугольник мира строится из обоих углов сразу, и оба обязаны быть своими.
+    // Второй вызов unproject переиспользует вектор контроллера — без снимка первого угла
+    // рамка схлопнулась бы в одну точку.
+    @Test
+    public void screenBoxKeepsBothCornersOfTheDraggedArea()
+    {
+        controller.updateViewport(SCREEN_W, SCREEN_H, 300);
+        viewport.apply(false);
+        controller.centerOn(2000f, 2000f);
+
+        Rectangle visible = new Rectangle();
+        controller.getVisibleWorldRect(visible);
+
+        Rectangle box = controller.screenBoxToWorldBox(300f, 0f, SCREEN_W, SCREEN_H, new Rectangle());
+
+        assertEquals(visible.x, box.x, 1f, "левый край рамки");
+        assertEquals(visible.y, box.y, 1f, "нижний край рамки");
+        assertEquals(visible.width, box.width, 1f, "ширина рамки");
+        assertEquals(visible.height, box.height, 1f, "высота рамки");
+    }
+
+    // Рамку тянут в любую сторону — слева направо, справа налево, снизу вверх. Углы
+    // обязаны нормализоваться, иначе выделение зависело бы от руки игрока.
+    @Test
+    public void screenBoxIgnoresWhichCornerWasDraggedFirst()
+    {
+        controller.updateViewport(SCREEN_W, SCREEN_H, 300);
+        viewport.apply(false);
+        controller.centerOn(2000f, 2000f);
+
+        Rectangle visible = new Rectangle();
+        controller.getVisibleWorldRect(visible);
+
+        Rectangle backward = controller.screenBoxToWorldBox(SCREEN_W, SCREEN_H, 300f, 0f, new Rectangle());
+
+        assertEquals(visible.x, backward.x, 1f, "левый край рамки");
+        assertEquals(visible.y, backward.y, 1f, "нижний край рамки");
+        assertEquals(visible.width, backward.width, 1f, "ширина рамки");
+        assertEquals(visible.height, backward.height, 1f, "высота рамки");
+    }
+
     @AfterAll
     public static void restoreGraphicsSize()
     {

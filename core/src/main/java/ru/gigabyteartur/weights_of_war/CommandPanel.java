@@ -89,6 +89,7 @@ public class CommandPanel
     private final static String[] HINTS = {
         "WASD, края, колесо — камера",
         "ЛКМ — выбор, ПКМ — приказ",
+        "рамка ЛКМ — выделить отряд",
         "Esc — закрыть, P — пауза"
     };
 
@@ -398,9 +399,11 @@ public class CommandPanel
         return right - STANDING_FORCES_COLUMN;
     }
 
-    // Карточка выбранного объекта.
+    // Карточка выбранного объекта. groupCount — размер выборки: рамкой выделяется отряд,
+    // а карточка остаётся одного «главного» юнита, и без счётчика игрок не видел бы,
+    // кому именно уйдёт приказ.
     public void ShowSelection(SpriteBatch batch, BattleObject selected, GameWorld world,
-                              Rectangle pressedBounds, boolean networkOpen)
+                              Rectangle pressedBounds, boolean networkOpen, int groupCount)
     {
         layoutInfo();
         // Полоса целиком, а не «по содержимому»: структура панели не должна прыгать
@@ -455,7 +458,7 @@ public class CommandPanel
         }
 
         drawPortrait(batch, selected, contentBottom);
-        drawInspectorFooter(batch, selected, left, right);
+        drawInspectorFooter(batch, selected, left, right, groupCount);
     }
 
     // Портрет выбранного объекта: карточка башни — три строки, и без рисунка под ними
@@ -566,8 +569,9 @@ public class CommandPanel
 
     // Служебная строка внизу инспектора: позиция объекта в мире. Короткие карточки
     // (башня, ядро) оставляли бы под собой пустоту, а координаты на большой карте
-    // иначе сверяют только по мини-карте.
-    private void drawInspectorFooter(SpriteBatch batch, BattleObject object, float left, float right)
+    // иначе сверяют только по мини-карте. Справа — размер отряда, когда выбран не один
+    // объект: карточка показывает одного юнита, а приказ пойдёт всем.
+    private void drawInspectorFooter(SpriteBatch batch, BattleObject object, float left, float right, int groupCount)
     {
         BitmapFont font = GameFonts.small();
         float y = infoRect.y + 16f;
@@ -578,6 +582,10 @@ public class CommandPanel
         font.draw(batch, position, left, y);
         font.setColor(UiTheme.EDGE_SOFT);
         String size = Math.round(object.getWidth()) + "×" + Math.round(object.getHeight());
+        if (groupCount > 1)
+        {
+            size = "Отряд " + groupCount;
+        }
         font.draw(batch, size, right - GameFonts.widthOf(font, size), y);
         font.setColor(Color.WHITE);
     }
