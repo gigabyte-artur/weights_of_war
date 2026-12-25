@@ -13,8 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Логика выделения рамкой: какие объекты берутся в выборку и что остаётся, когда в
- * рамку попались разные фракции.
+ * Логика выделения мышью: какие объекты берутся рамкой и что остаётся, когда в рамку
+ * попались разные фракции, и кого собирает двойной клик по юниту.
  * <p>
  * {@link TestUnit} занимает 10x10, поэтому центр юнита в (x, y) — точка (x+5, y+5).
  */
@@ -24,6 +24,13 @@ public class SelectionTest
     {
         TestUnit unit = new TestUnit(x, y);
         unit.setFraction(fraction);
+        return unit;
+    }
+
+    private static TestUnit UnitOf(Fraction fraction, String kind, int x, int y)
+    {
+        TestUnit unit = UnitAt(fraction, x, y);
+        unit.setClassName(kind);
         return unit;
     }
 
@@ -142,6 +149,76 @@ public class SelectionTest
         assertTrue(redTwo.isSelected(), "второй юнит группы не обведён");
         assertTrue(redThree.isSelected(), "третий юнит группы не обведён");
         assertTrue(!blueOne.isSelected(), "фракция, вышедшая из выборки, осталась обведена");
+    }
+
+    // Двойной клик собирает однородный отряд: тот же класс и та же фракция. Чужой юнит
+    // того же класса в группу не входит — иначе правый клик отдал бы приказ врагам.
+    // Порядок — мировой, как в рамке: ответ не должен зависеть от того, по кому из двух
+    // одинаковых юнитов кликнули.
+    @Test
+    public void sameKindTakesOnlyUnitsOfTypeAndFraction()
+    {
+        Fraction red = new Fraction("Red", Color.RED, null);
+        Fraction blue = new Fraction("Blue", Color.BLUE, null);
+        TestUnit archer = UnitOf(red, "Лучник", 0, 0);
+        TestUnit scoutOne = UnitOf(red, "Разведчик", 1, 1);
+        TestUnit scoutBlue = UnitOf(blue, "Разведчик", 2, 2);
+        TestUnit scoutTwo = UnitOf(red, "Разведчик", 3, 3);
+
+        ArrayList<BattleUnitCommon> group = Selection.UnitsOfSameKind(
+                WorldOf(archer, scoutOne, scoutBlue, scoutTwo), scoutOne);
+
+        assertEquals(2, group.size());
+        assertEquals(scoutOne, group.get(0));
+        assertEquals(scoutTwo, group.get(1));
+    }
+
+    // Мёртвый юнит приказ не исполнит, а здание двойной клик по строю вообще не просили:
+    // в выборку берутся только живые юниты.
+    @Test
+    public void sameKindSkipsDeadUnitsAndBuildings()
+    {
+        Fraction red = new Fraction("Red", Color.RED, null);
+        TestUnit alive = UnitOf(red, "Мечник", 0, 0);
+        TestUnit dead = UnitOf(red, "Мечник", 1, 1);
+        dead.setHealth(0);
+        TestBuilding barracks = new TestBuilding(2, 2);
+        barracks.setFraction(red);
+
+        ArrayList<BattleUnitCommon> group = Selection.UnitsOfSameKind(
+                WorldOf(barracks, alive, dead), alive);
+
+        assertEquals(1, group.size());
+        assertEquals(alive, group.get(0));
+    }
+
+    // «Та же фракция» — тот же объект Fraction, как при выделении рамкой: два отряда с
+    // одноимёнными фракциями — разные армии, и приказ ушёл бы не туда.
+    @Test
+    public void sameKindNeedsTheSameFractionObjectNotJustTheSameName()
+    {
+        TestUnit own = UnitOf(new Fraction("Red", Color.RED, null), "Щитовик", 0, 0);
+        TestUnit namesake = UnitOf(new Fraction("Red", Color.RED, null), "Щитовик", 1, 1);
+
+        ArrayList<BattleUnitCommon> group = Selection.UnitsOfSameKind(WorldOf(own, namesake), own);
+
+        assertEquals(1, group.size());
+        assertEquals(own, group.get(0));
+    }
+
+    // Одиночный юнит после двойного клика остаётся выделенным один: группа из него одного
+    // — корректный ответ, а не пустая выборка.
+    @Test
+    public void sameKindOfLoneUnitIsThatUnit()
+    {
+        Fraction red = new Fraction("Red", Color.RED, null);
+        TestUnit lone = UnitOf(red, "Жрец", 0, 0);
+        TestUnit neighbour = UnitOf(red, "Лучник", 1, 1);
+
+        ArrayList<BattleUnitCommon> group = Selection.UnitsOfSameKind(WorldOf(lone, neighbour), lone);
+
+        assertEquals(1, group.size());
+        assertEquals(lone, group.get(0));
     }
 
     @Test

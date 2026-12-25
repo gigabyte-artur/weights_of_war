@@ -19,6 +19,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.ScreenUtils;
+import com.badlogic.gdx.utils.TimeUtils;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import java.io.File;
 import java.util.ArrayList;
@@ -47,6 +48,7 @@ public class Main extends ApplicationAdapter {
     private final static float BATTLE_EDGE = 3f;                 // Толщина рамки поля боя, мировых единиц.
     private final static float MARQUEE_THRESHOLD = 6f;           // Пикселей, после которых ЛКМ считается рамкой, а не кликом.
     private final static float MARQUEE_EDGE = 1.5f;              // Толщина линии рамки выделения, экранных пикселей.
+    private final static long DOUBLE_CLICK_MILLIS = 350L;        // Пауза между кликами, которая читается как двойной.
 
     private SpriteBatch batch;
     private GameWorld world;
@@ -68,6 +70,11 @@ public class Main extends ApplicationAdapter {
     private boolean marqueeVisible;                 // ЛКМ удерживается в области боя.
     private boolean marqueeDragged;                 // Ушла за порог — это рамка, а не клик.
     private final Rectangle marqueeWorld = new Rectangle();
+
+    // Память о последнем клике-одиночке: двойной — это второй клик по тому же объекту,
+    // уложившийся в паузу. Рамка эту память обнуляет: драг между двумя кликами — не двойной.
+    private BattleObject lastClickedObject;
+    private long lastClickTime;
 
     private OrthographicCamera camera;
     private OrthographicCamera uiCamera;
@@ -567,7 +574,8 @@ public class Main extends ApplicationAdapter {
 
     // Выделяет объект (юнита или здание) под указателем; снимает выделение с остальных.
     // Побеждает последний по списку мира: юниты рисуются в этом же порядке, поэтому
-    // кликаем по тому спрайту, который игрок видит поверх наложенных.
+    // кликаем по тому спрайту, который игрок видит поверх наложенных. Второй клик по тому
+    // же объекту в пределах паузы — двойной: он собирает весь отряд этого типа.
     private void selectUnitAt(float x, float y)
     {
         clearSelection();
@@ -584,7 +592,37 @@ public class Main extends ApplicationAdapter {
                 }
             }
         }
-        if (target != null)
+
+        long now = TimeUtils.millis();
+        boolean doubleClick = target != null && target == lastClickedObject &&
+                              now - lastClickTime <= DOUBLE_CLICK_MILLIS;
+        lastClickedObject = target;
+        lastClickTime = now;
+
+        if (doubleClick && target instanceof BattleUnitCommon)
+        {
+            // Здания под двойной клик не группируются: отряд — это юниты, а правый приказ
+            // зданию всё равно некуда отдать.
+            ArrayList<BattleUnitCommon> group =
+                    Selection.UnitsOfSameKind(world.GetUnits(), (BattleUnitCommon) target);
+            Selection.ApplyFrame(group);
+            // Кликнутый юнит становится главным в выборке: карточка, метка мини-карты и
+            // оверлей нейросети показывают того, по кому били, а не соседнего разведчика,
+            // раньше появившегося в мире. Приказ по правой кнопке уходит всей группе, как
+            // и при выделении рамкой.
+            selectedUnits.add(target);
+            for (BattleUnitCommon unit : group)
+            {
+                if (unit != target)
+                {
+                    selectedUnits.add(unit);
+                }
+            }
+            // Память о клике сброшена: без этого четвёртый клик подряд снова собрал бы
+            // отряд, и вернуть одиночное выделение было бы нельзя.
+            lastClickedObject = null;
+        }
+        else if (target != null)
         {
             target.setSelected(true);
             selectedUnits.add(target);
@@ -634,6 +672,9 @@ public class Main extends ApplicationAdapter {
         updateMarquee(screenX, screenY);
         if (marqueeDragged)
         {
+            // Растянутая рамка — новый выбор, а не второй клик подряд: память о клике
+            // обнуляется, иначе клик до драга и клик после него сложились бы в двойной.
+            lastClickedObject = null;
             selectUnitsInMarquee();
         }
         else

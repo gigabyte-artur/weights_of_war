@@ -8,6 +8,8 @@ import ru.gigabyteartur.weights_of_war.units.BattleUnitCommon;
  */
 public class TestUnit extends BattleUnitCommon
 {
+    private String className = "Тест";
+
     public TestUnit()
     {
         super();
@@ -35,7 +37,14 @@ public class TestUnit extends BattleUnitCommon
     @Override
     public String GetClassName()
     {
-        return "Тест";
+        return className;
+    }
+
+    // Тип юнита для тестов группировки: у боевых юнитов его задаёт класс, здесь — имя,
+    // которым группа отличается от соседнего отряда.
+    public void setClassName(String className)
+    {
+        this.className = className;
     }
 
     @Override

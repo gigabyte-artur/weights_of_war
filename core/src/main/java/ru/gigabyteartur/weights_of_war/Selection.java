@@ -49,6 +49,25 @@ public final class Selection
         return kept;
     }
 
+    // Двойной клик по юниту собирает однородный отряд по всему миру: все живые юниты
+    // того же класса той же фракции, в порядке мира. Тип — GetClassName, то самое имя,
+    // которое игрок видит в карточке панели, поэтому группа совпадает с тем, что он
+    // просил выделить. Здания пропускаются, как и рамка: приказ по точке для них пуст.
+    public static ArrayList<BattleUnitCommon> UnitsOfSameKind(ArrayList<PlacedObject> objects,
+                                                              BattleUnitCommon clicked)
+    {
+        ArrayList<BattleUnitCommon> group = new ArrayList<BattleUnitCommon>();
+        for (PlacedObject object : objects)
+        {
+            if (object instanceof BattleUnitCommon && !object.IsDead() &&
+                SameKindAndFraction((BattleUnitCommon) object, clicked))
+            {
+                group.add((BattleUnitCommon) object);
+            }
+        }
+        return group;
+    }
+
     // Обводит всю выборку: рамку рисует сам объект по флагу в BattleObject.Show, поэтому
     // флаг нужен каждому юниту группы, а не только главному. Отдельный шаг, а не скрытая
     // запись внутри DominantFraction: список берут и для приказов, где объекты менять нельзя.
@@ -73,6 +92,14 @@ public final class Selection
                      centerY >= box.y && centerY <= box.y + box.height;
         }
         return inside;
+    }
+
+    // Фракция сравнивается по объекту, а не по имени: одноимённые фракции в мире — разные
+    // армии, и приказ ушёл бы соседу.
+    private static boolean SameKindAndFraction(BattleUnitCommon unit, BattleUnitCommon clicked)
+    {
+        return unit.getFraction() == clicked.getFraction() &&
+               unit.GetClassName().equals(clicked.GetClassName());
     }
 
     // Самая многочисленная фракция выборки. Порядок первой встречи задаёт очередь
